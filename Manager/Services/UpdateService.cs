@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using Microsoft.Win32;
 namespace Relay.Manager.Services;
 public static class UpdateService
 {
@@ -22,7 +23,13 @@ public static class UpdateService
             var current = typeof(UpdateService).Assembly.GetName().Version!;
             if (!Version.TryParse(tag.TrimStart('v'), out var version) || version <= new Version(current.Major,current.Minor,current.Build)) { if (manual) MessageBox.Show("Relay is up to date.", "Relay"); return; }
             if (!manual && !AppState.Current.Settings.AutoUpdate) return;
-            if (MessageBox.Show($"Relay {version} is available. Download the verified installer?", "Relay update", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Relay");
+            var installed = key?.GetValue("InstallDir") as string;
+            if (string.IsNullOrWhiteSpace(installed) || !string.Equals(Path.GetFullPath(installed).TrimEnd('\\'), Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+            { if (manual) MessageBox.Show("Portable installation: download the latest portable ZIP from GitHub Releases.", "Relay"); return; }
+            var popup = new UpdateWindow(version.ToString());
+            popup.Show();
+            try {
             var assets = release.GetProperty("assets").EnumerateArray().ToArray();
             string name = $"Relay-Setup-{version}.exe";
             string Url(string filename) {
@@ -36,12 +43,33 @@ public static class UpdateService
             var folder = Path.Combine(Path.GetTempPath(), "Relay-update-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, name);
             try {
-                using (var stream = await Client.GetStreamAsync(Url(name))) using (var file = File.Create(path)) await stream.CopyToAsync(file);
+                using (var response = await Client.GetAsync(Url(name), HttpCompletionOption.ResponseHeadersRead, popup.Token))
+                {
+                    response.EnsureSuccessStatusCode();
+                    using var stream = await response.Content.ReadAsStreamAsync(popup.Token);
+                    using var file = File.Create(path);
+                    var buffer = new byte[65536]; long received = 0;
+                    var total = response.Content.Headers.ContentLength;
+                    int count;
+                    while ((count = await stream.ReadAsync(buffer.AsMemory(), popup.Token)) > 0)
+                    {
+                        await file.WriteAsync(buffer.AsMemory(0, count), popup.Token); received += count;
+                        popup.Report("Downloading update", total > 0 ? 100.0 * received / total.Value : null);
+                    }
+                }
+                popup.Report("Verifying download", null);
                 using (var file = File.OpenRead(path)) if (!Convert.ToHexString(await SHA256.HashDataAsync(file)).Equals(expected, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Installer checksum mismatch");
-                if (MessageBox.Show("Checksum verified. Open the installer now? Portable users can cancel and download the ZIP instead.", "Relay update", MessageBoxButton.YesNo) == MessageBoxResult.Yes) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-                else Directory.Delete(folder, true);
-            } catch { Directory.Delete(folder, true); throw; }
+                popup.Token.ThrowIfCancellationRequested();
+                if (!manual && !AppState.Current.Settings.AutoUpdate) { Directory.Delete(folder, true); return; }
+                popup.Report("Installing Relay", null);
+                popup.Lock();
+                await Task.Delay(350);
+                Process.Start(new ProcessStartInfo(path, "/S /RELAYUPDATE") { UseShellExecute = true });
+                Application.Current.Shutdown();
+            } catch { try { Directory.Delete(folder, true); } catch { } throw; }
+            } finally { popup.Finish(); }
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex) { Log.Error("Update check", ex); if (manual) MessageBox.Show(ex.Message, "Relay update"); }
         finally { _busy = false; }
     }

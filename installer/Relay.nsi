@@ -254,3 +254,13 @@ Section "Uninstall"
   ; All files in this directory were placed by this installer.
   RMDir /r "$INSTDIR"
 SectionEnd
+
+; Relaunch only after a successful automatic installation.
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAYUPDATE" $R1
+  ${IfNot} ${Errors}
+    Call LaunchApp
+  ${EndIf}
+FunctionEnd
