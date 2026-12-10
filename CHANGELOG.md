@@ -1,3 +1,16 @@
+# Relay 1.2.0
+
+- Compact solid battery popup with device icons.
+- Drag to reorder taskbar battery devices; ordering is stored per user.
+- Quick panel follows the configured window material.
+- About loads release notes from GitHub.
+- Exiting Relay requests shutdown of its native monitor.
+
+# Relay 1.1.1
+
+- Frameless automatic updater with download progress and checksum verification.
+- Silent installed-app updates and relaunch after successful installation.
+
 # Relay 1.1.0
 
 - Compact notification flyouts and battery popup.

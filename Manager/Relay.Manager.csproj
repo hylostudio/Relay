@@ -10,9 +10,9 @@
     <RootNamespace>Relay.Manager</RootNamespace>
     <Product>Relay</Product>
     <Company>Relay contributors</Company>
-    <Version>1.1.1</Version>
-    <AssemblyVersion>1.1.1.0</AssemblyVersion>
-    <FileVersion>1.1.1.0</FileVersion>
+    <Version>1.2.0</Version>
+    <AssemblyVersion>1.2.0.0</AssemblyVersion>
+    <FileVersion>1.2.0.0</FileVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\res\app.ico</ApplicationIcon>
     <Platforms>x64</Platforms>

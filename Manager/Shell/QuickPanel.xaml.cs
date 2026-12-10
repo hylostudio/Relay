@@ -35,7 +35,8 @@ public partial class QuickPanel : FluentWindow
     public QuickPanel()
     {
         InitializeComponent();
-        if (!ThemeService.SystemBackdropSupported)
+        WindowBackdropType = ThemeService.Backdrop(AppState.Current.Settings);
+        if (!ThemeService.SystemBackdropSupported || WindowBackdropType == WindowBackdropType.None)
         {
             WindowBackdropType = WindowBackdropType.None;
             SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
@@ -63,6 +64,9 @@ public partial class QuickPanel : FluentWindow
     /// <summary>Shows the panel by the notification area, or above <paramref name="anchor"/> (the music card).</summary>
     public void ShowPanel(Native.RECT? anchor = null)
     {
+        WindowBackdropType = ThemeService.SystemBackdropSupported ? ThemeService.Backdrop(AppState.Current.Settings) : WindowBackdropType.None;
+        if (WindowBackdropType == WindowBackdropType.None) SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+        else ClearValue(BackgroundProperty);
         _anchor = anchor;
         Subscribe(true);
         RefreshAll();

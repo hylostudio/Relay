@@ -11,7 +11,7 @@ using Button = System.Windows.Controls.Button;
 
 namespace Relay.Manager.Shell;
 
-public sealed class BatteryPanel : FluentWindow
+public sealed class BatteryPanel : Window
 {
     private readonly StackPanel _root = new() { Margin = new Thickness(12) };
     private string? _selected;
@@ -22,11 +22,13 @@ public sealed class BatteryPanel : FluentWindow
     {
         FontFamily = new FontFamily("Segoe UI"); Title = "Wireless devices"; Width = 360; SizeToContent = SizeToContent.Height; MaxHeight = 620;
         ShowInTaskbar = false; Topmost = true; ResizeMode = ResizeMode.NoResize; WindowStyle = WindowStyle.None;
-        ExtendsContentIntoTitleBar = true;
-        WindowBackdropType = ThemeService.SystemBackdropSupported ? WindowBackdropType.Acrylic : WindowBackdropType.None;
-        Content = new ScrollViewer { Content = _root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        AllowsTransparency = !detail;
+        Background = Brushes.Transparent;
+        var dark = ThemeService.Resolve(AppState.Current.Settings.Theme) != Wpf.Ui.Appearance.ApplicationTheme.Light;
+        Foreground = dark ? Brushes.WhiteSmoke : Brushes.Black;
+        Content = new Border { CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(dark ? Color.FromRgb(28,28,28) : Color.FromRgb(248,248,248)), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = new ScrollViewer { Content = _root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
         if (!detail) Deactivated += (_, _) => HidePanel();
-        else { WindowBackdropType = WindowBackdropType.None; ExtendsContentIntoTitleBar = false; WindowStyle = WindowStyle.SingleBorderWindow; ShowInTaskbar = true; Topmost = false; WindowStartupLocation = WindowStartupLocation.CenterScreen; Width = 430; }
+        else { WindowStyle = WindowStyle.SingleBorderWindow; ShowInTaskbar = true; Topmost = false; WindowStartupLocation = WindowStartupLocation.CenterScreen; Width = 430; }
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) HidePanel(); };
         IsVisibleChanged += (_, _) => { if (IsVisible) AppState.Current.SnapshotRead += Updated; else AppState.Current.SnapshotRead -= Updated; };
     }
@@ -62,12 +64,14 @@ public sealed class BatteryPanel : FluentWindow
         {
             foreach (var d in devices)
             {
-                var row = new StackPanel { Margin = new Thickness(0,2,0,2) };
-                row.Children.Add(Text(d.Name, 14));
-                var level = Text(d.BatterySummary, 14); level.FontWeight = FontWeights.SemiBold; if (d.Charging) level.Foreground = Brushes.MediumSeaGreen; row.Children.Add(level);
-                row.Children.Add(Text(d.Charging ? "Charging" : d.Asleep ? "Asleep · last known reading" : !d.Connected ? "Disconnected" : Runtime(d)));
-                if (d.ShownPercent >= 0) row.Children.Add(new ProgressBar { Minimum = 0, Maximum = 100, Value = d.ShownPercent, Foreground = d.Charging ? Brushes.MediumSeaGreen : SystemColors.HighlightBrush, Height = 6, Margin = new Thickness(0,5,0,5) });
-                var tile = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0,2,0,2), Padding = new Thickness(8,3,8,3) }; tile.Click += (_, _) => OpenDetails(d.Id); _root.Children.Add(tile);
+                var row = new DockPanel { LastChildFill = true, Margin = new Thickness(0,5,0,5) };
+                var glyph = new Wpf.Ui.Controls.SymbolIcon { Symbol = Enum.TryParse<Wpf.Ui.Controls.SymbolRegular>(d.Icon, out var symbol) ? symbol : Wpf.Ui.Controls.SymbolRegular.PlugConnected24, FontSize = 20, Margin = new Thickness(0,0,10,0), VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(glyph, Dock.Left); row.Children.Add(glyph);
+                var level = Text(d.ShownPercent >= 0 ? $"{d.ShownPercent}%" : "—", 15); level.FontWeight = FontWeights.SemiBold; if (d.Charging) level.Foreground = Brushes.MediumSeaGreen; DockPanel.SetDock(level, Dock.Right); row.Children.Add(level);
+                var info = new StackPanel(); var name = Text(d.Name, 14); name.FontWeight = FontWeights.SemiBold; info.Children.Add(name);
+                info.Children.Add(Text(d.Charging ? "Charging" : d.Asleep ? "Asleep · last known reading" : !d.Connected ? "Disconnected" : Runtime(d), 12)); row.Children.Add(info);
+                var tile = new Button { Content = row, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Foreground, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(4) }; tile.Click += (_, _) => OpenDetails(d.Id); _root.Children.Add(tile);
+                _root.Children.Add(new Border { Height = 1, Background = Brushes.Gray, Opacity = .25 });
             }
             if (devices.Count == 0) _root.Children.Add(Text("No wireless devices reporting battery data."));
             var actions = new WrapPanel(); actions.Children.Add(Action("Refresh", () => _ = AppState.Current.RefreshNowAsync())); actions.Children.Add(Action("Settings", () => { HidePanel(); ShellHost.Instance.ShowManager(typeof(SettingsPage)); })); _root.Children.Add(actions);

@@ -15,6 +15,12 @@ public static class MonitorBridge
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+    public static void Stop()
+    {
+        IntPtr hwnd = FindWindow("RelayWnd", null);
+        if (hwnd != IntPtr.Zero) PostMessage(hwnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+    }
+
     public static bool IsRunning => FindWindow("RelayWnd", null) != IntPtr.Zero;
 
     public static bool RequestRefresh()

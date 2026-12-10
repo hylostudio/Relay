@@ -17,8 +17,8 @@
 
         <TextBlock Text="Release" Style="{StaticResource SectionHeader}" />
         <ui:CardExpander Icon="{ui:SymbolIcon Sparkle24}" IsExpanded="True">
-            <ui:CardExpander.Header><TextBlock Text="Initial release" Style="{StaticResource CardTitle}" /></ui:CardExpander.Header>
-            <TextBlock Text="Device management, battery history, hardware inventory and Windows utilities in one hub." TextWrapping="Wrap" />
+            <ui:CardExpander.Header><TextBlock x:Name="ReleaseTitle" Text="Changelog" Style="{StaticResource CardTitle}" /></ui:CardExpander.Header>
+            <StackPanel><TextBlock x:Name="ReleaseNotes" Text="Loading release notes…" TextWrapping="Wrap" /><ui:Button Content="View on GitHub" Tag="https://github.com/hylostudio/Relay/releases" Click="Link_Click" Margin="0,8,0,0" /></StackPanel>
         </ui:CardExpander>
 
         <TextBlock Text="Built with" Style="{StaticResource SectionHeader}" />

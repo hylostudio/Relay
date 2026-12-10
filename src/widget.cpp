@@ -4,6 +4,7 @@
 #include <shellapi.h>
 #include <uiautomation.h>
 #include <algorithm>
+#include <windowsx.h>
 
 // Why this is an overlay and not a child of the taskbar
 // ------------------------------------------------------
@@ -28,6 +29,25 @@ bool g_light, g_hover;
 bool g_background;  // opaque rounded plate behind the text, for transparent / restyled taskbars
 bool g_syncPosted;
 std::vector<WidgetItem> g_items;
+std::vector<std::wstring> g_order;
+std::vector<int> g_itemEnds;
+int g_drag = -1, g_dragX = 0;
+bool g_orderLoaded = false;
+void LoadOrder() {
+    if (g_orderLoaded) return; g_orderLoaded = true;
+    DWORD size = 0;
+    if (RegGetValueW(HKEY_CURRENT_USER,L"Software\\Relay",L"WidgetOrder",RRF_RT_REG_MULTI_SZ,nullptr,nullptr,&size) != ERROR_SUCCESS || !size) return;
+    std::vector<wchar_t> buf(size / sizeof(wchar_t) + 2, 0);
+    if (RegGetValueW(HKEY_CURRENT_USER,L"Software\\Relay",L"WidgetOrder",RRF_RT_REG_MULTI_SZ,nullptr,buf.data(),&size) != ERROR_SUCCESS) return;
+    for (auto p=buf.data(); *p; p += wcslen(p)+1) g_order.emplace_back(p);
+}
+void SaveOrder() {
+    std::vector<wchar_t> buf;
+    for (auto& key:g_order) { buf.insert(buf.end(),key.begin(),key.end()); buf.push_back(0); }
+    buf.push_back(0);
+    RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\Relay",L"WidgetOrder",REG_MULTI_SZ,buf.data(),DWORD(buf.size()*sizeof(wchar_t)));
+}
+int HitItem(int x) { for (size_t i=0;i<g_itemEnds.size();++i) if(x<g_itemEnds[i]) return int(i); return -1; }
 std::wstring g_tipText;
 RECT g_lastRect{};
 int g_lastDpi = 0;
@@ -263,9 +283,11 @@ std::vector<Piece> Layout(int& width) {
     HFONT text = MakeFont(Px(12), FW_NORMAL, L"Segoe UI", L"Segoe UI");
 
     std::vector<Piece> out;
+    g_itemEnds.clear(); int itemX = Px(8);
     if (g_items.empty()) out.push_back({ RenderMask(std::wstring(1, kBatteryUnknown), icons), fg, 110, 0 });
     for (size_t i = 0; i < g_items.size(); i++) {
         const auto& it = g_items[i];
+        size_t first = out.size();
         int a = it.dim ? 120 : 255;
         Rgb tc = it.charging ? charge : it.low ? red : fg;
         out.push_back({ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons), it.charging ? charge : fg, a, Px(4) });
@@ -273,6 +295,8 @@ std::vector<Piece> Layout(int& width) {
         out.push_back({ RenderMask(t, text), tc, a, it.charging ? Px(2) : 0 });
         if (it.charging) out.push_back({ RenderMask(std::wstring(1, kBolt), bolt), charge, a, 0 });
         out.back().gapAfter = i + 1 < g_items.size() ? Px(14) : 0;
+        for (size_t j=first;j<out.size();++j) itemX += out[j].m.w + out[j].gapAfter;
+        g_itemEnds.push_back(itemX);
     }
     DeleteObject(icons);
     DeleteObject(bolt);
@@ -513,7 +537,21 @@ LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             Paint();
             Sync(false);
             return 0;
-        case WM_LBUTTONUP:
+        case WM_LBUTTONDOWN:
+            g_dragX = GET_X_LPARAM(lp); g_drag = HitItem(g_dragX); SetCapture(h); return 0;
+        case WM_CAPTURECHANGED: g_drag = -1; return 0;
+        case WM_LBUTTONUP: {
+            int from = g_drag; g_drag = -1; ReleaseCapture();
+            int x = GET_X_LPARAM(lp); int to = HitItem(x);
+            if (to < 0 && !g_items.empty()) to = int(g_items.size())-1;
+            if (from >= 0 && from < int(g_items.size()) && to >= 0 && abs(x-g_dragX) > Px(5)) {
+                auto item = g_items[from]; g_items.erase(g_items.begin()+from); g_items.insert(g_items.begin()+to,item);
+                for (auto& item:g_items) g_order.erase(std::remove(g_order.begin(),g_order.end(),item.key),g_order.end());
+                for (auto& item:g_items) g_order.push_back(item.key);
+                SaveOrder(); Paint(); return 0;
+            }
+            PostMessageW(g_notify,g_clickMsg,0,0); return 0;
+        }
         case WM_RBUTTONUP:
             PostMessageW(g_notify, g_clickMsg, msg == WM_RBUTTONUP ? 1 : 0, 0);  // left: quick panel, right: menu
             return 0;
@@ -621,7 +659,10 @@ void Destroy() {
 bool Alive() { return g_wnd && IsWindow(g_wnd) && g_taskbar && IsWindow(g_taskbar); }
 
 void SetItems(const std::vector<WidgetItem>& items, const std::wstring& tooltip) {
-    g_items = items;
+    LoadOrder(); g_items = items;
+    std::stable_sort(g_items.begin(),g_items.end(),[](const WidgetItem& a,const WidgetItem& b){
+        return std::find(g_order.begin(),g_order.end(),a.key) < std::find(g_order.begin(),g_order.end(),b.key);
+    });
     if (tooltip != g_tipText) {
         g_tipText = tooltip;
         if (g_tip) {

@@ -267,6 +267,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        MonitorBridge.Stop();
         try
         {
             if (PowerTools.KeepAwake) PowerTools.SetKeepAwake(false);
