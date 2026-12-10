@@ -96,6 +96,7 @@ public sealed class ManagerSettings
     public bool CompactNavigation { get; set; }
 
     // Behaviour
+    public bool AutoUpdate { get; set; } = true;
     public int RefreshSeconds { get; set; } = 30;
     public bool StartWithWindows { get; set; }
     public bool RunInBackground { get; set; } = true;      // keep the manager in the tray (quick panel, flyouts, music card)

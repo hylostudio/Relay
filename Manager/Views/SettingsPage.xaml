@@ -6,6 +6,9 @@
     <StackPanel MaxWidth="1000">
         <TextBlock Text="Settings" Style="{StaticResource PageTitle}" Margin="0,8,0,4" />
 
+        <TextBlock Text="Updates" Style="{StaticResource SectionHeader}" />
+        <CheckBox x:Name="AutoUpdateCheck" Content="Automatically check for updates" Checked="AutoUpdate_Changed" Unchecked="AutoUpdate_Changed" />
+        <ui:Button Content="Check for updates" Click="CheckUpdate_Click" Margin="0,8,0,8" />
         <TextBlock Text="Appearance" Style="{StaticResource SectionHeader}" />
         <ui:CardControl Icon="{ui:SymbolIcon LocalLanguage24}">
             <ui:CardControl.Header>

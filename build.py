@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 HEADSETCONTROL_VERSION = "4.3.0"
 HEADSETCONTROL_SHA256 = "e371da043710ddb8fc70af77f2ccad1cd03f8c6f49ba423e08764ad7a94a3c40"
 
@@ -418,7 +418,7 @@ def build_manager() -> Path:
         str(dotnet), "publish", str(project), "--configuration", "Release", "--runtime", "win-x64",
         "--self-contained", "true", "-p:PublishSingleFile=true",
         "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:EnableCompressionInSingleFile=false",
-        f"-p:PublishReadyToRun={ready_to_run}", "-p:TieredPGO=true",
+        f"-p:Version={VERSION}", f"-p:AssemblyVersion={_numeric_version(VERSION)}", f"-p:FileVersion={_numeric_version(VERSION)}", f"-p:PublishReadyToRun={ready_to_run}", "-p:TieredPGO=true",
         "-p:PublishTrimmed=false", "-p:DebugType=None", "--output", str(output),
         "--verbosity", "minimal", "--nologo",
     ]

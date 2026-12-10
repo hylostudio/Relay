@@ -124,6 +124,7 @@ public partial class App : Application
         var window = new MainWindow();
         MainWindow = window;
         ShellHost.Instance.Start();
+        _ = UpdateService.Check();
         if (!background) window.Show();
         else
         {

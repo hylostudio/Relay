@@ -40,6 +40,9 @@ public partial class SettingsPage : Page
         }
     }
 
+    private void AutoUpdate_Changed(object sender, RoutedEventArgs e) { if (_loading) return; AppState.Current.Settings.AutoUpdate = AutoUpdateCheck.IsChecked == true; AppState.Current.Save(); }
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e) => await UpdateService.Check(true);
+
     private void Language_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || LanguageCombo.SelectedItem is not ComboBoxItem { Tag: string code }) return;
@@ -65,6 +68,7 @@ public partial class SettingsPage : Page
     {
         var s = AppState.Current.Settings;
         _loading = true;
+        AutoUpdateCheck.IsChecked = s.AutoUpdate;
         LanguageCombo.Items.Clear();
         foreach (var l in Loc.Languages)
             LanguageCombo.Items.Add(new ComboBoxItem { Content = l.Code == "" ? Loc.T(l.Name) : l.Name, Tag = l.Code });

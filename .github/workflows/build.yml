@@ -1,8 +1,10 @@
-name: Windows build
+name: Windows build and release
 on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * *'
 permissions:
   contents: read
 jobs:
@@ -16,12 +18,78 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content build.py -Raw), '(?m)^VERSION = "(\d+\.\d+\.\d+)"').Groups[1].Value
+          if (!$version) { throw 'Missing version' }
+          if ('${{ github.event_name }}' -eq 'schedule') { $version += '-nightly.${{ github.run_id }}' }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: Install NSIS
         run: choco install nsis -y --no-progress
       - name: Build and test
-        run: python build.py --test
+        run: python build.py --test --version '${{ steps.version.outputs.version }}'
+      - name: Verification
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem dist -File)
+          $files | ForEach-Object { "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() )  $($_.Name)" } | Set-Content dist/SHA256.txt -Encoding ascii
+          $status = 'Microsoft Defender scan not available on this runner.'
+          if ((Get-Command Start-MpScan -ErrorAction SilentlyContinue) -and (Get-MpComputerStatus -ErrorAction SilentlyContinue).AntivirusEnabled) {
+            try {
+              Update-MpSignature -ErrorAction Stop
+              Start-MpScan -ScanType CustomScan -ScanPath (Resolve-Path dist).Path -ErrorAction Stop
+              $status = 'Microsoft Defender custom scan completed; no clean verdict is asserted.'
+            } catch { $status = 'Microsoft Defender scan could not be completed.' }
+          }
+          foreach ($file in $files) { if (!(Test-Path $file.FullName)) { throw 'Artifact missing after scan' } }
+          $status | Set-Content verification.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Relay-Windows-x64
-          path: dist/*
+          path: |
+            dist/*
+            verification.txt
           if-no-files-found: error
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: relay-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: Relay-Windows-x64
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then echo 'Tag already exists without release; refusing to overwrite'; exit 1; fi
+          args=(--latest)
+          if [[ "$VERSION" == *-nightly.* ]]; then args=(--prerelease --latest=false); fi
+          {
+            echo "## What's new in $VERSION"
+            if [[ "$VERSION" == 1.0.1 ]]; then
+              printf '%s\n' '- Redesigned battery popup and separate history window.' '- Improved hardware inventory and scrolling.' '- Optional update checks and verified installer downloads.'
+            else
+              echo 'See the generated change summary below.'
+            fi
+            echo; echo '## Verification'; cat verification.txt
+            echo; echo 'SHA-256 checksums:'; echo '```'; cat dist/SHA256.txt; echo '```'
+            echo; echo 'The installer is unsigned; SmartScreen may show a warning. VirusTotal verification is not configured.'
+          } > notes.md
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Relay $VERSION" --notes-file notes.md --generate-notes "${args[@]}"

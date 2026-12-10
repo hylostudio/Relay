@@ -56,3 +56,8 @@ Battery support is not the same as full device configuration. Entries below desc
 ### AULA F75 native configuration
 
 The standard F75 is supported experimentally over USB and its 2.4 GHz receiver (no OpenRGB dependency). See [the F75 guide](aula-f75.md) for the model check, separate wireless opt-in, limitations and recovery precautions. USB is recommended for persistent changes; 2.4 GHz writes may corrupt settings if interrupted.
+
+
+## Configuration
+
+Native AULA F75 and MageGee SKY81/eVision keyboard configuration is experimental; Compx mice have model-dependent settings. Other lighting devices may work through an independently installed OpenRGB server. ISY IGH-5000 does not report battery over its USB receiver; Bluetooth or opt-in usage estimates are alternatives. See the protocol guides in this directory.
