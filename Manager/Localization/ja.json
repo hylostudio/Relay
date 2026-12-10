@@ -113,7 +113,7 @@
  "Diagnostics": "診断",
  "Dim": "暗め",
  "Direction": "方向",
- "Disconnected": "切断されました",
+ "Disconnected": "切断済み",
  "Display": "ディスプレイ",
  "Distance from the notification area": "通知領域からの距離",
  "Do not show devices that are asleep or only have a last-known value": "スリープ中、または最後の値しかないデバイスを表示しない",
@@ -488,5 +488,10 @@
  "while holding": "押しながら",
  "with lighting": "ライティング付き",
  "{0} items, {1:0.#} MB. Deletes them for good.": "{0} 個、{1:0.#} MB。完全に削除されます。",
- "{0}: fully charged": "{0}: 満充電"
+ "{0}: fully charged": "{0}: 満充電",
+ "Wireless devices": "ワイヤレスデバイス",
+ "Battery history": "バッテリー履歴",
+ "Keyboard settings": "キーボード設定",
+ "Need more readings for runtime": "さらに測定が必要です",
+ "~{0:0.#} hours left": "残り約{0:0.#}時間"
 }

@@ -14,7 +14,7 @@
             <ui:CardControl.Header>
                 <StackPanel>
                     <TextBlock Text="Language" Style="{StaticResource CardTitle}" />
-                    <TextBlock x:Name="LanguageHint" Text="English, Magyar, Deutsch, Polski, 日本語. Applies after a restart of Relay." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="LanguageHint" Text="Applies after a restart of Relay." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
                 </StackPanel>
             </ui:CardControl.Header>
             <StackPanel Orientation="Horizontal">

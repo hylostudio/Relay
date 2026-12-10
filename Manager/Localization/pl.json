@@ -488,5 +488,10 @@
  "while holding": "przytrzymując",
  "with lighting": "z podświetleniem",
  "{0} items, {1:0.#} MB. Deletes them for good.": "{0} elementów, {1:0.#} MB. Zostaną trwale usunięte.",
- "{0}: fully charged": "{0}: w pełni naładowane"
+ "{0}: fully charged": "{0}: w pełni naładowane",
+ "Wireless devices": "Urządzenia bezprzewodowe",
+ "Battery history": "Historia baterii",
+ "Keyboard settings": "Ustawienia klawiatury",
+ "Need more readings for runtime": "Potrzeba więcej pomiarów",
+ "~{0:0.#} hours left": "Pozostało ~{0:0.#} godz."
 }

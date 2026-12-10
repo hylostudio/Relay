@@ -129,7 +129,6 @@ public sealed class ManagerSettings
     public List<Relay.Manager.Services.Macros.Macro> Macros { get; set; } = new();
 
     // Flyouts
-    public string NotificationMaterial { get; set; } = "Solid";
     public bool LockKeyFlyouts { get; set; }
     public bool LockKeyCaps { get; set; } = true;
     public bool LockKeyNum { get; set; } = true;
@@ -140,7 +139,6 @@ public sealed class ManagerSettings
     public int FlyoutDurationMs { get; set; } = 1800;
     public string FlyoutPosition { get; set; } = "Bottom"; // Bottom, Top, Center
     public bool FlyoutsHideInFullscreen { get; set; } = true;
-    public bool VolumeFlyout { get; set; } = true;            // FluentFlyout-style volume slider whenever the volume changes
 
     public RgbSettings Lighting { get; set; } = new();
     public List<CustomDeviceRecord> CustomDevices { get; set; } = new();

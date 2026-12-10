@@ -67,27 +67,7 @@
             </StackPanel>
         </ui:CardControl>
 
-        <TextBlock Text="Volume" Style="{StaticResource SectionHeader}" />
-        <ui:CardControl Icon="{ui:SymbolIcon Speaker224}">
-            <ui:CardControl.Header>
-                <StackPanel>
-                    <TextBlock Text="Volume flyout" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Like FluentFlyout: a slider that follows every volume change (keys, headset wheel, other apps) in real time. While it shows, the Windows volume indicator is hidden." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
-                </StackPanel>
-            </ui:CardControl.Header>
-            <ui:ToggleSwitch x:Name="VolumeSwitch" Checked="Changed" Unchecked="Changed" />
-        </ui:CardControl>
-        <ui:CardControl Icon="{ui:SymbolIcon Options24}" Margin="0,4,0,0">
-            <ui:CardControl.Header>
-                <TextBlock Text="Try it" Style="{StaticResource CardTitle}" />
-            </ui:CardControl.Header>
-            <StackPanel Orientation="Horizontal">
-                <ui:Button Content="Volume flyout" Margin="0,0,8,0" Click="TestVolume_Click" />
-            </StackPanel>
-        </ui:CardControl>
-
         <TextBlock Text="Appearance" Style="{StaticResource SectionHeader}" />
-        <StackPanel Margin="0,4,0,8"><TextBlock Text="Notification surface"/><ComboBox x:Name="MaterialCombo" SelectionChanged="Material_Changed"><ComboBoxItem Content="Solid"/><ComboBoxItem Content="Mica"/><ComboBoxItem Content="Acrylic"/></ComboBox></StackPanel>
         <ui:CardControl Icon="{ui:SymbolIcon Timer24}">
             <ui:CardControl.Header>
                 <StackPanel>

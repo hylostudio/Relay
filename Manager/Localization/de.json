@@ -57,7 +57,7 @@
  "Buttons": "Tasten",
  "Cancel": "Abbrechen",
  "Centre": "Mitte",
- "Charging": "Lädt",
+ "Charging": "Wird geladen",
  "Charging · {0}%": "Lädt · {0} %",
  "Check": "Prüfen",
  "Check battery levels": "Akkustände prüfen",
@@ -489,5 +489,10 @@
  "while holding": "beim Halten von",
  "with lighting": "mit Beleuchtung",
  "{0} items, {1:0.#} MB. Deletes them for good.": "{0} Elemente, {1:0.#} MB. Werden endgültig gelöscht.",
- "{0}: fully charged": "{0}: voll geladen"
+ "{0}: fully charged": "{0}: voll geladen",
+ "Wireless devices": "Drahtlose Geräte",
+ "Battery history": "Akkuverlauf",
+ "Keyboard settings": "Tastatureinstellungen",
+ "Need more readings for runtime": "Weitere Messwerte erforderlich",
+ "~{0:0.#} hours left": "~{0:0.#} Stunden verbleibend"
 }

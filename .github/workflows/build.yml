@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 2 * * *'
+concurrency:
+  group: relay-build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -26,10 +29,19 @@ jobs:
           if (!$version) { throw 'Missing version' }
           if ('${{ github.event_name }}' -eq 'schedule') { $version += '-nightly.${{ github.run_id }}' }
           "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nuget/packages
+            third_party/headsetcontrol
+          key: relay-deps-${{ runner.os }}-${{ hashFiles('Manager/Relay.Manager.csproj', 'build.py') }}
+          restore-keys: relay-deps-${{ runner.os }}-
       - name: Install NSIS
-        run: choco install nsis -y --no-progress
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") -and !(Get-Command makensis -ErrorAction SilentlyContinue)) { choco install nsis -y --no-progress }
       - name: Build and test
-        run: python build.py --test --version '${{ steps.version.outputs.version }}'
+        run: python build.py --fast --test --version '${{ steps.version.outputs.version }}'
       - name: Verification
         shell: pwsh
         run: |
@@ -83,8 +95,8 @@ jobs:
           if [[ "$VERSION" == *-nightly.* ]]; then args=(--prerelease --latest=false); fi
           {
             echo "## What's new in $VERSION"
-            if [[ "$VERSION" == 1.0.1 ]]; then
-              printf '%s\n' '- Redesigned battery popup and separate history window.' '- Improved hardware inventory and scrolling.' '- Optional update checks and verified installer downloads.'
+            if [[ "$VERSION" == 1.1.0 ]]; then
+              printf '%s\n' '- Compact notification flyouts and battery popup.' '- Grouped process memory usage and additional languages.' '- Removed custom volume flyout; Windows handles volume notifications.'
             else
               echo 'See the generated change summary below.'
             fi

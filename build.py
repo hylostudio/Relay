@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 HEADSETCONTROL_VERSION = "4.3.0"
 HEADSETCONTROL_SHA256 = "e371da043710ddb8fc70af77f2ccad1cd03f8c6f49ba423e08764ad7a94a3c40"
 

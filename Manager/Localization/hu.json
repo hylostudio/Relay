@@ -488,5 +488,12 @@
  "while holding": "nyomva tartva",
  "with lighting": "világítással",
  "{0} items, {1:0.#} MB. Deletes them for good.": "{0} elem, {1:0.#} MB. Végleg törli őket.",
- "{0}: fully charged": "{0}: teljesen feltöltve"
+ "{0}: fully charged": "{0}: teljesen feltöltve",
+ "Wireless devices": "Vezeték nélküli eszközök",
+ "Battery history": "Akkumulátorelőzmények",
+ "Keyboard settings": "Billentyűzet beállításai",
+ "Need more readings for runtime": "További mérések szükségesek",
+ "~{0:0.#} hours left": "~{0:0.#} óra van hátra",
+ "No wireless devices reporting battery data.": "Nincs akkumulátoradatot küldő vezeték nélküli eszköz.",
+ "Applies after a restart of Relay.": "A Relay újraindítása után lép életbe."
 }

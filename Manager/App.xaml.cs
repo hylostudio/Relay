@@ -63,8 +63,8 @@ public partial class App : Application
         }
 
         bool battery = Has("--battery");
-        bool flyout = Has("--flyout"), cleanTemp = Has("--clean-temp"), cleanMemory = Has("--clean-memory"), mixer = Has("--mixer");
-        bool background = Has("--background") || battery || flyout || cleanTemp || cleanMemory || mixer;
+        bool flyout = Has("--flyout"), cleanTemp = Has("--clean-temp"), cleanMemory = Has("--clean-memory");
+        bool background = Has("--background") || battery || flyout || cleanTemp || cleanMemory;
         StartPage = ParsePage(args);
 
         _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out bool createdNew);
@@ -84,7 +84,6 @@ public partial class App : Application
             else if (flyout) ShellHost.Signal(ShellHost.FlyoutEventName);
             else if (cleanTemp) ShellHost.Signal(ShellHost.CleanTempEventName);
             else if (cleanMemory) ShellHost.Signal(ShellHost.CleanMemoryEventName);
-            else if (mixer) ShellHost.Signal(ShellHost.MixerEventName);
             else if (!background) ShellHost.Signal(ShellHost.ShowEventName);
             _instanceMutex.Dispose();
             _instanceMutex = null;
@@ -98,7 +97,7 @@ public partial class App : Application
 
         try
         {
-            StartApp(battery, flyout, cleanTemp, cleanMemory, mixer, background);
+            StartApp(battery, flyout, cleanTemp, cleanMemory, background);
         }
         catch (Exception ex)
         {
@@ -110,7 +109,7 @@ public partial class App : Application
         }
     }
 
-    private void StartApp(bool battery, bool flyout, bool cleanTemp, bool cleanMemory, bool mixer, bool background)
+    private void StartApp(bool battery, bool flyout, bool cleanTemp, bool cleanMemory, bool background)
     {
         var state = AppState.Current;
         state.Load();
@@ -134,7 +133,6 @@ public partial class App : Application
 
         if (battery) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShellHost.Instance.ToggleBattery);
         if (flyout) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShellHost.Instance.ShowPanel);
-        if (mixer) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShellHost.Instance.ShowMixer);
         if (cleanTemp) _ = SystemActions.CleanTempAsync();
         if (cleanMemory) _ = SystemActions.FreeMemoryAsync();
 

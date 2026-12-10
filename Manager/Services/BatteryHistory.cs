@@ -32,11 +32,11 @@ public static class BatteryHistory
     public static BatteryPoint[] Read(string id, int days) => Load(id).Where(p => p.Time >= DateTimeOffset.UtcNow.AddDays(-days)).ToArray();
     public static string Runtime(string id)
     {
-        var points = Read(id, 7); if (points.Length < 2 || points[^1].Charging) return "Need more readings for runtime";
+        var points = Read(id, 7); if (points.Length < 2 || points[^1].Charging) return Loc.T("Need more readings for runtime");
         int start = points.Length - 1;
         while (start > 0 && !points[start-1].Charging && points[start-1].Percent >= points[start].Percent && points[start].Time - points[start-1].Time <= TimeSpan.FromMinutes(45)) start--;
         double hours = (points[^1].Time - points[start].Time).TotalHours; int drop = points[start].Percent - points[^1].Percent;
-        if (hours < 1 || drop < 3) return "Need more readings for runtime";
-        return $"~{points[^1].Percent * hours / drop:0} h remaining at recent rate";
+        if (hours < 1 || drop < 3) return Loc.T("Need more readings for runtime");
+        return Loc.F("~{0:0.#} hours left", points[^1].Percent * hours / drop);
     }
 }

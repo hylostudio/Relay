@@ -12,7 +12,7 @@ namespace Relay.Manager.Flyouts;
 /// A small, non-activating, click-through notification surface in the style of the Windows 11
 /// volume / brightness flyouts. It never takes focus away from the active app.
 /// </summary>
-public partial class FlyoutWindow : FluentWindow
+public partial class FlyoutWindow : Window
 {
     private readonly DispatcherTimer _hide = new();
     private readonly TranslateTransform _slide = new();
@@ -33,9 +33,7 @@ public partial class FlyoutWindow : FluentWindow
 
     public void Present(SymbolRegular icon, string title, string detail, string? state, double? meter, int durationMs, string position)
     {
-        var settings = Relay.Manager.Services.AppState.Current.Settings;
-        WindowBackdropType = Relay.Manager.Services.ThemeService.SystemBackdropSupported ? settings.NotificationMaterial switch { "Mica" => WindowBackdropType.Mica, "Acrylic" => WindowBackdropType.Acrylic, _ => WindowBackdropType.None } : WindowBackdropType.None;
-        if (WindowBackdropType == WindowBackdropType.None) Root.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SolidBackgroundFillColorQuarternaryBrush"); else Root.Background = Brushes.Transparent;
+        Root.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "SolidBackgroundFillColorQuarternaryBrush");
         _position = position;
         Glyph.Symbol = icon;
         TitleText.Text = title;
@@ -48,7 +46,6 @@ public partial class FlyoutWindow : FluentWindow
 
         bool wasVisible = IsVisible && Opacity > 0.5;
         if (!IsVisible) { Opacity = 0; Show(); }
-        Wpf.Ui.Appearance.WindowBackgroundManager.UpdateBackground(this, Relay.Manager.Services.ThemeService.Resolve(settings.Theme), WindowBackdropType);
         UpdateLayout();
         Place();
         if (!wasVisible) AnimateIn();

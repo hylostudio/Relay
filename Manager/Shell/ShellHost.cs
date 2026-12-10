@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using Relay.Manager.Services;
-using Relay.Manager.Services.Audio;
 using Relay.Manager.Services.Macros;
 using Relay.Manager.Views;
 using Wpf.Ui.Controls;
@@ -22,7 +21,6 @@ public sealed class ShellHost : IDisposable
     public const string FlyoutShowEventName = "Local\\RelayManagerFlyoutShow";
     public const string CleanTempEventName = "Local\\RelayManagerCleanTemp";
     public const string CleanMemoryEventName = "Local\\RelayManagerCleanMemory";
-    public const string MixerEventName = "Local\\RelayManagerMixer";
 
     private readonly List<(EventWaitHandle Handle, RegisteredWaitHandle Wait)> _events = new();
     private readonly DispatcherTimer _idle = new() { Interval = TimeSpan.FromSeconds(45) };
@@ -31,7 +29,6 @@ public sealed class ShellHost : IDisposable
     private BatteryPanel? _battery;
     public const string BatteryEventName = "Local\\RelayManagerBattery";
     public void ToggleBattery() { _panel?.HidePanel(); (_battery ??= new BatteryPanel()).Toggle(); }
-    private VolumeFlyout? _mixer;
     private bool _trimmed;
 
     public static ShellHost Instance { get; } = new();
@@ -58,8 +55,6 @@ public sealed class ShellHost : IDisposable
         Listen(FlyoutShowEventName, ShowPanel);
         Listen(CleanTempEventName, () => _ = SystemActions.CleanTempAsync());
         Listen(CleanMemoryEventName, () => _ = SystemActions.FreeMemoryAsync());
-        Listen(MixerEventName, ToggleMixer);
-        StartVolumeWatcher();
 
         // While Relay only sits in the tray, give its memory back to Windows.
         _idle.Tick += (_, _) => TrimWhenIdle();
@@ -101,107 +96,6 @@ public sealed class ShellHost : IDisposable
         _panel ??= new QuickPanel();
         _panel.ShowPanel();
         _trimmed = false;
-    }
-
-    /// <summary>The volume flyout with the app sliders open (the separate mixer window is gone).</summary>
-    public void ShowMixer()
-    {
-        _panel?.HidePanel();
-        _mixer ??= new VolumeFlyout();
-        PreviewVolumeFlyout();
-        _trimmed = false;
-    }
-
-    public void ToggleMixer()
-    {
-        _mixer ??= new VolumeFlyout();
-        if (_mixer.IsShown) _mixer.HideFlyout();
-        else PreviewVolumeFlyout();
-        _trimmed = false;
-    }
-
-    // ---- volume flyout ------------------------------------------------------------------------------
-
-    private CoreAudio.Watcher? _volume;
-    private float _pendingVolume;
-    private bool _pendingMuted;
-    private int _volumePosted;
-
-    private void StartVolumeWatcher()
-    {
-        try
-        {
-            _volume = new CoreAudio.Watcher();
-            _volume.VolumeChanged += (volume, muted, external) =>
-            {
-                if (!external) return;
-                _pendingVolume = volume;
-                _pendingMuted = muted;
-                // Holding a volume key fires dozens of these; post one update at a time to the UI thread.
-                if (Interlocked.Exchange(ref _volumePosted, 1) == 0)
-                    Application.Current?.Dispatcher.BeginInvoke(DispatcherPriority.Input, ShowVolumeOsd);
-            };
-            _volume.DeviceChanged += () => Application.Current?.Dispatcher.BeginInvoke(() =>
-            {
-                try { _volume?.Reattach(); } catch (Exception ex) { Log.Error("Volume watcher", ex); }
-                _mixer?.OnDeviceChanged();
-            });
-            _volume.Start();
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Volume watcher", ex);
-        }
-    }
-
-    private void ShowVolumeOsd()
-    {
-        Interlocked.Exchange(ref _volumePosted, 0);
-        var s = AppState.Current.Settings;
-        bool mixerOpen = _mixer?.IsShown == true;   // an open flyout follows the change even with the setting off
-        if (!s.VolumeFlyout && !mixerOpen) return;
-        if (!mixerOpen)
-        {
-            if (s.FlyoutsHideInFullscreen)
-            {
-                IntPtr taskbar = Native.FindWindow("Shell_TrayWnd", null);
-                if (taskbar != IntPtr.Zero && Native.FullscreenOn(taskbar, IntPtr.Zero)) return;
-            }
-            if (Native.TaskSwitcherActive()) return;
-        }
-        try
-        {
-            _mixer ??= new VolumeFlyout();
-            _mixer.ShowOsd(_pendingVolume, _pendingMuted);
-            _trimmed = false;
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Volume flyout", ex);
-        }
-    }
-
-    /// <summary>Shows the volume flyout with the current volume (the Try it button).</summary>
-    public void PreviewVolumeFlyout()
-    {
-        try
-        {
-            var (device, _) = CoreAudio.Read(withApps: false);
-            if (device == null) { AppState.Current.Notify("Volume", "No playback device"); return; }
-            _mixer ??= new VolumeFlyout();
-            _mixer.ShowOsd(device.Volume, device.Muted);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Volume flyout preview", ex);
-        }
-    }
-
-    /// <summary>Settings changed: undo hiding the Windows indicator when that option was switched off.</summary>
-    public void ApplyVolumeSettings()
-    {
-        var s = AppState.Current.Settings;
-        if (!s.VolumeFlyout) NativeVolumeOsd.Restore();
     }
 
     public void ShowManager(Type? page)
@@ -326,12 +220,7 @@ public sealed class ShellHost : IDisposable
         _events.Clear();
         _panel?.Close();
         _panel = null;
-        _volume?.Dispose();
-        _volume = null;
-        NativeVolumeOsd.Restore();
         _battery?.Close();
-        _mixer?.Close();
-        _mixer = null;
         _tray?.Dispose();
         _tray = null;
     }

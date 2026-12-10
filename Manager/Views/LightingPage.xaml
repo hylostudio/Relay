@@ -101,8 +101,8 @@
                 <ui:ToggleSwitch x:Name="ExperimentalSwitch" Checked="Experimental_Changed" Unchecked="Experimental_Changed" />
             </ui:CardControl>
 
-            <StackPanel x:Name="AulaOptionsPanel" Visibility="Collapsed" Margin="0,8,0,0">
-                <TextBlock Text="AULA keyboard settings" Style="{StaticResource SectionHeader}" />
+            <StackPanel TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}" x:Name="AulaOptionsPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="Keyboard settings" Style="{StaticResource SectionHeader}" />
                 <TextBlock Text="USB recommended. Experimental 2.4 GHz requires opt-in. Read the current settings before applying; close AULA Hub and OpenRGB first." TextWrapping="Wrap" Style="{StaticResource CardDescription}" />
                 <WrapPanel Margin="0,8,0,0">
                     <StackPanel Margin="0,0,12,8"><TextBlock Text="Side light"/><ComboBox x:Name="AulaSide" Width="140"><ComboBoxItem Content="Off"/><ComboBoxItem Content="Fill"/><ComboBoxItem Content="Breathing"/><ComboBoxItem Content="Static"/></ComboBox></StackPanel>

@@ -1,52 +1,53 @@
 # Relay
 
-A Windows desktop hub for peripherals, battery monitoring and PC utilities.
+Battery levels, peripheral settings and PC utilities for Windows 10 and 11.
+
+[![Release](https://img.shields.io/github/v/release/hylostudio/Relay)](https://github.com/hylostudio/Relay/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/hylostudio/Relay/total)](https://github.com/hylostudio/Relay/releases)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows)](https://github.com/hylostudio/Relay/releases/latest)
+[![License](https://img.shields.io/github/license/hylostudio/Relay)](LICENSE)
+[![Build](https://github.com/hylostudio/Relay/actions/workflows/build.yml/badge.svg)](https://github.com/hylostudio/Relay/actions/workflows/build.yml)
+
+**Download:** [Latest release](https://github.com/hylostudio/Relay/releases/latest) — choose the setup executable or portable ZIP. [Nightly builds](https://github.com/hylostudio/Relay/releases) are also available.
+
+Checksums and available verification results are included with each release. Unsigned installers may trigger SmartScreen.
+
+<!-- Add screenshots to docs/images, then uncomment:
+![Taskbar battery widget](docs/images/taskbar.png)
+![Battery popup](docs/images/battery-popup.png)
+![Relay main window](docs/images/main.png)
+![Battery history](docs/images/battery-history.png)
+![Hardware information](docs/images/hardware.png)
+-->
 
 ## Features
 
-- Battery levels in the taskbar and tray, with a dedicated popup and local day/week/month history.
-- Device details, supported mouse and keyboard settings, lighting and macros.
-- PC specifications, process memory usage, temporary-file cleanup and power controls.
-- Customizable taskbar, media controls and lock-key, volume and device flyouts.
-
-## Download
-
-[Latest release](https://github.com/hylostudio/Relay/releases/latest) · [Nightly builds](https://github.com/hylostudio/Relay/releases)
-
-## Screenshots
-
-<!-- Replace these placeholders with your own screenshots.
-![Main window](docs/images/main.png)
-![Battery popup](docs/images/battery-popup.png)
-![Battery history](docs/images/battery-history.png)
-![PC specifications](docs/images/hardware.png)
--->
+- Taskbar battery levels, charging status, estimated runtime and battery history.
+- Supported keyboard and mouse settings, lighting and macros.
+- Hardware information, process memory usage and system cleanup.
+- Lock-key and device notifications, taskbar widgets and media controls.
+- Optional automatic update checks.
 
 ## Usage
 
-Windows x64 is required; Windows 11 is recommended. Download the installer or portable package from [Releases](https://github.com/hylostudio/Relay/releases). Start Relay from the Start menu. Closing the window keeps the monitor running in the tray.
+Install Relay or extract the portable ZIP and open `Relay.exe`. Closing the main window keeps monitoring active in the tray. Click the battery widget for device status and click a device to see its history. Estimates require sufficient readings or a configured runtime; not every device reports battery data.
 
-Not every device exposes battery data or writable settings. See [supported devices](docs/devices.md) before using native configuration. Close other device utilities when troubleshooting HID access.
+See [supported devices](docs/devices.md). Close other peripheral utilities if device access fails. Report problems or request device support in [Issues](https://github.com/hylostudio/Relay/issues).
 
-Updates are checked on startup by default. Disable this in Settings → Updates, or check manually. Nightly builds are prereleases and are not offered by the stable updater.
+## Build
 
-## Build from source
+Requires Python 3.10+, Visual Studio C++ Build Tools, a Windows SDK, .NET 10 SDK and NSIS (installer only).
 
-Install Python 3.10+, Visual Studio Build Tools with Desktop development with C++ and a Windows SDK, the .NET 10 SDK, and NSIS 3 (for Setup.exe). The builder can download the optional HeadsetControl helper.
-
-```powershell
+```cmd
 python build.py
 ```
 
-Packages are written to `dist/`. Extract the portable ZIP and run `Relay.exe` or `Relay.Tray.exe` directly. Use `Install.bat` to install for the current user with startup enabled, and `Uninstall.bat` to remove that installation. No PowerShell scripts are required. Use `--no-installer` for a portable-only build or `--no-package` for executables only. Detailed logs are in `build/build.log`.
+Output is in `dist/`. Use `--fast` for faster publishing or `--no-installer` for portable builds. The portable package includes `Install.bat` and `Uninstall.bat` for optional per-user installation.
 
 ## Documentation
 
-- [Supported devices](docs/devices.md)
-- [Localization](docs/localization.md)
-- [Protocol credits](docs/credits.md)
-- [Contributing](CONTRIBUTING.md)
+[Devices](docs/devices.md) · [Localization](docs/localization.md) · [Credits](docs/credits.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Third-party notices are in [installer/THIRD_PARTY_NOTICES.txt](installer/THIRD_PARTY_NOTICES.txt). Preserve applicable attribution and source distribution obligations.
+[GPL-3.0-or-later](LICENSE). See [third-party notices](installer/THIRD_PARTY_NOTICES.txt).

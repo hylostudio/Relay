@@ -1,14 +1,14 @@
-<ui:FluentWindow x:Class="Relay.Manager.Flyouts.FlyoutWindow"
+<Window x:Class="Relay.Manager.Flyouts.FlyoutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         Title="Relay flyout" SizeToContent="WidthAndHeight"
-        WindowStyle="None" AllowsTransparency="False" Background="Transparent"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         Focusable="False" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
     <!-- Margin leaves room for the shadow; the flyout itself is a Fluent "acrylic-like" surface. -->
-    <Border x:Name="Root" Margin="0" CornerRadius="8" MinWidth="200" MaxWidth="360" Padding="14,10,18,10"
+    <Border x:Name="Root" Margin="8" CornerRadius="8" MinWidth="200" MaxWidth="360" Padding="14,10,18,10"
             Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
         <Border.Effect>
@@ -40,4 +40,4 @@
             </Border>
         </Grid>
     </Border>
-</ui:FluentWindow>
+</Window>

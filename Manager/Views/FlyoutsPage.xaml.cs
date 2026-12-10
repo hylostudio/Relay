@@ -20,7 +20,6 @@ public partial class FlyoutsPage : Page
     {
         var s = AppState.Current.Settings;
         _loading = true;
-        MaterialCombo.SelectedItem = MaterialCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Content == s.NotificationMaterial) ?? MaterialCombo.Items[0];
         LockSwitch.IsChecked = s.LockKeyFlyouts;
         CapsCheck.IsChecked = s.LockKeyCaps;
         NumCheck.IsChecked = s.LockKeyNum;
@@ -31,7 +30,6 @@ public partial class FlyoutsPage : Page
         LowSlider.Value = Math.Clamp(s.LowBatteryPercent, 5, 40);
         DurationSlider.Value = Math.Clamp(s.FlyoutDurationMs, 800, 5000);
         FullscreenSwitch.IsChecked = s.FlyoutsHideInFullscreen;
-        VolumeSwitch.IsChecked = s.VolumeFlyout;
         PositionCombo.SelectedItem = PositionCombo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.FlyoutPosition)
                                      ?? PositionCombo.Items[0];
         BackgroundSwitch.IsChecked = StartupManager.ManagerEnabled;
@@ -39,18 +37,13 @@ public partial class FlyoutsPage : Page
         UpdateTexts();
     }
 
-    private void Material_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || MaterialCombo.SelectedItem is not ComboBoxItem { Content: string material }) return;
-        AppState.Current.Settings.NotificationMaterial = material; AppState.Current.Save();
-    }
 
     private void UpdateTexts()
     {
         var s = AppState.Current.Settings;
         LowText.Text = $"Warn at {s.LowBatteryPercent}% or less";
         DurationText.Text = $"{s.FlyoutDurationMs / 1000.0:0.0} seconds";
-        bool anyOn = s.LockKeyFlyouts || s.DeviceFlyouts || s.LowBatteryFlyouts || s.VolumeFlyout;
+        bool anyOn = s.LockKeyFlyouts || s.DeviceFlyouts || s.LowBatteryFlyouts;
         BackgroundInfo.IsOpen = anyOn && !StartupManager.ManagerEnabled;
     }
 
@@ -66,10 +59,8 @@ public partial class FlyoutsPage : Page
         s.LowBatteryFlyouts = LowSwitch.IsChecked == true;
         s.WirelessOfflineFlyouts = OfflineSwitch.IsChecked == true;
         s.FlyoutsHideInFullscreen = FullscreenSwitch.IsChecked == true;
-        s.VolumeFlyout = VolumeSwitch.IsChecked == true;
         AppState.Current.Save();
         FlyoutService.Instance.ApplySettings();
-        ShellHost.Instance.ApplyVolumeSettings();
         UpdateTexts();
     }
 
@@ -110,7 +101,5 @@ public partial class FlyoutsPage : Page
         FlyoutService.Instance.Show(SymbolRegular.PlugConnected24, d?.Name ?? "Wireless mouse", $"Connected · {pct}% battery", null, pct / 100.0);
     }
 
-    private void TestVolume_Click(object sender, RoutedEventArgs e) => ShellHost.Instance.PreviewVolumeFlyout();
 
-    private void TestMixer_Click(object sender, RoutedEventArgs e) => ShellHost.Instance.ShowMixer();
 }

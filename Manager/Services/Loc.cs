@@ -27,6 +27,8 @@ public static class Loc
         new Language("de", "Deutsch"),
         new Language("pl", "Polski"),
         new Language("ja", "日本語"),
+        new Language("fr", "Français"),
+        new Language("es", "Español"),
     };
 
     private static Dictionary<string, string> _map = new();

@@ -1,3 +1,10 @@
+# Relay 1.1.0
+
+- Compact notification flyouts and battery popup.
+- Remove custom volume flyout.
+- Group process memory usage; add French and Spanish interface translations (partial).
+- Improve charging colors, runtime labels and CI dependency caching.
+
 # Relay 1.0.1
 
 - Fix battery popup backdrop initialization.
