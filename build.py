@@ -18,6 +18,11 @@ import re
 import shutil
 import subprocess
 import sys
+
+# Keep Unicode diagnostics printable on Windows and redirected CI streams.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 import threading
 import time
 import traceback
@@ -91,7 +96,7 @@ def log(level: str, message: str) -> None:
 
 
 def classify(line: str) -> str:
-    if _SUMMARY_RE.search(line):
+    if re.search(r"\b\d+ passed, 0 failed\b", line, re.I) or _SUMMARY_RE.search(line):
         return "DEBUG"
     if _ERROR_RE.search(line):
         return "ERROR"

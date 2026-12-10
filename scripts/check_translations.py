@@ -7,6 +7,11 @@ import os
 import re
 import sys
 
+# Keep Unicode diagnostics printable on Windows and redirected CI streams.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Manager")
 
 
