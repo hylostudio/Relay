@@ -1,0 +1,124 @@
+<Page x:Class="Relay.Manager.Views.DeviceSettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Device settings" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+    <Page.Resources>
+        <!-- Tabs like the Windows 11 Settings selector bar: text with an accent pill under the selected one. -->
+        <Style x:Key="PivotItem" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="0,0,18,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Background="Transparent">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <ContentPresenter Margin="2,6,2,7" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border x:Name="Pill" Grid.Row="1" Height="3" Width="18" CornerRadius="1.5" Visibility="Hidden"
+                                    Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Page.Resources>
+
+    <StackPanel MaxWidth="1240">
+        <!-- Header -->
+        <Grid Margin="0,4,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:Button Appearance="Transparent" BorderThickness="0" Padding="8" Icon="{ui:SymbolIcon ArrowLeft24}" VerticalAlignment="Center"
+                       ToolTip="Back to Devices" Click="Back_Click" />
+            <Border Grid.Column="1" Width="48" Height="48" CornerRadius="10" Margin="8,0,14,0" Style="{StaticResource Surface}" Padding="0">
+                <ui:SymbolIcon x:Name="HeaderIcon" Symbol="Apps24" FontSize="26" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock x:Name="HeaderName" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock x:Name="HeaderSubtitle" Style="{StaticResource CardDescription}" FontSize="13" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <ui:ProgressRing x:Name="Busy" Grid.Column="3" IsIndeterminate="True" Width="22" Height="22" Visibility="Collapsed" VerticalAlignment="Center" />
+        </Grid>
+
+        <StackPanel x:Name="Tabs" Orientation="Horizontal" Margin="4,4,0,14" />
+
+        <Frame x:Name="LightingFrame" NavigationUIVisibility="Hidden" JournalOwnership="OwnsJournal" Focusable="False" Visibility="Collapsed" />
+        <Frame x:Name="MouseFrame" NavigationUIVisibility="Hidden" JournalOwnership="OwnsJournal" Focusable="False" Visibility="Collapsed" />
+
+        <!-- Usage-time estimate for receivers that report no battery (e.g. ISY IGH-5000) -->
+        <StackPanel x:Name="BatteryPanel" Visibility="Collapsed">
+            <ui:InfoBar Severity="Informational" IsClosable="False" IsOpen="True" Title="Battery estimate"
+                        Message="This device reports no battery level, so Relay can estimate it from the time its receiver is connected: it starts at 100% when you mark it fully charged and counts down over the battery life you enter. Shown as ~NN% and never mixed up with a measured level. The count pauses while the receiver is unplugged; it cannot tell when the headset itself is switched off with the receiver still plugged in." />
+            <ui:CardControl Icon="{ui:SymbolIcon Battery624}" Margin="0,8,0,0">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Estimate the battery from usage time" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="Shown on the taskbar next to your other devices, with low-battery and disconnect flyouts." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="EstimateSwitch" Checked="Estimate_Changed" Unchecked="Estimate_Changed" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon Timer24}" Margin="0,4,0,0">
+                <ui:CardControl.Header><StackPanel><TextBlock Text="Pause usage estimate" Style="{StaticResource CardTitle}"/><TextBlock Text="Pause while the headset is switched off or charging, even if its receiver is plugged in." Style="{StaticResource CardDescription}" TextWrapping="Wrap"/></StackPanel></ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="EstimatePausedSwitch" Checked="Estimate_Changed" Unchecked="Estimate_Changed"/>
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon Timer24}" Margin="0,4,0,0">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Battery life per charge (hours)" Style="{StaticResource CardTitle}" />
+                        <TextBlock x:Name="HoursHint" Text="The manufacturer's figure." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:NumberBox x:Name="HoursBox" Minimum="1" Maximum="500" SmallChange="1" LargeChange="5" Width="140" MaxDecimalPlaces="1" ValueChanged="EstimateNumber_Changed" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon PlugConnected24}" Margin="0,4,0,0">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Assume fully charged after it was away (hours)" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="If the receiver was unplugged at least this long, start again from 100%. 0 = only when you press Fully charged." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:NumberBox x:Name="AutoChargeBox" Minimum="0" Maximum="720" SmallChange="1" LargeChange="6" Width="140" MaxDecimalPlaces="0" ValueChanged="EstimateNumber_Changed" />
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon BatteryCharge24}" Margin="0,4,0,0">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Fully charged" Style="{StaticResource CardTitle}" />
+                        <TextBlock x:Name="EstimateStatus" Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button x:Name="ChargedButton" Content="Fully charged now" Icon="{ui:SymbolIcon BatteryCharge24}" Appearance="Primary" Click="Charged_Click" />
+            </ui:CardControl>
+        </StackPanel>
+
+        <StackPanel x:Name="NothingPanel" Visibility="Collapsed">
+            <ui:InfoBar x:Name="NothingInfo" Severity="Informational" IsClosable="False" IsOpen="True"
+                        Title="Nothing to change on this device yet" />
+            <WrapPanel Margin="0,10,0,0">
+                <ui:Button Content="Look again" Icon="{ui:SymbolIcon ArrowSync24}" Margin="0,0,8,8" Click="Rescan_Click" />
+                <ui:Button Content="Lighting devices and OpenRGB" Icon="{ui:SymbolIcon Lightbulb24}" Margin="0,0,8,8" Click="AllLighting_Click" />
+                <ui:Button Content="Diagnostics" Icon="{ui:SymbolIcon Stethoscope24}" Margin="0,0,8,8" Click="Diagnostics_Click" />
+            </WrapPanel>
+        </StackPanel>
+    </StackPanel>
+</Page>

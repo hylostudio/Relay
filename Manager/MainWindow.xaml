@@ -1,0 +1,55 @@
+<ui:FluentWindow x:Class="Relay.Manager.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:views="clr-namespace:Relay.Manager.Views"
+                 Title="Relay" Width="1180" Height="780" MinWidth="880" MinHeight="580"
+                 ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Default"
+                 WindowStartupLocation="CenterScreen"
+                 TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+                 Loaded="Window_Loaded" Closing="Window_Closing">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="TitleBar" Grid.Row="0" Title="Relay" CloseWindowByDoubleClickOnIcon="False">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <ui:NavigationView x:Name="RootNavigation" Grid.Row="1"
+                           PaneDisplayMode="Left" OpenPaneLength="264" IsPaneToggleVisible="True"
+                           IsBackButtonVisible="Collapsed" IsTopSeparatorVisible="False" IsFooterSeparatorVisible="False"
+                           TitleBar="{Binding ElementName=TitleBar}" FrameMargin="0" Padding="36,8,36,28"
+                           Transition="FadeInWithSlide" TransitionDuration="220">
+            <ui:NavigationView.MenuItems>
+                <!-- Pages are kept after the first visit, so switching back and forth is instant. -->
+                <ui:NavigationViewItem Content="Home" Icon="{ui:SymbolIcon Home24}" TargetPageType="{x:Type views:HomePage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItemHeader Text="Devices &amp; accessories" />
+                <ui:NavigationViewItem Content="Devices" Icon="{ui:SymbolIcon Apps24}" TargetPageType="{x:Type views:DevicesPage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItem Content="Macros" Icon="{ui:SymbolIcon Keyboard24}" TargetPageType="{x:Type views:MacrosPage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItemHeader Text="PC &amp; performance" />
+                <ui:NavigationViewItem Content="PC specifications" Icon="{ui:SymbolIcon DeveloperBoard24}" TargetPageType="{x:Type views:HardwarePage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItem Content="System tools" Icon="{ui:SymbolIcon Toolbox24}" TargetPageType="{x:Type views:SystemPage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItemHeader Text="Personalization" />
+                <ui:NavigationViewItem Content="Taskbar" Icon="{ui:SymbolIcon TextboxAlignBottom24}" TargetPageType="{x:Type views:TaskbarPage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItem Content="Flyouts" Icon="{ui:SymbolIcon LockMultiple24}" TargetPageType="{x:Type views:FlyoutsPage}" NavigationCacheMode="Enabled" />
+            </ui:NavigationView.MenuItems>
+            <ui:NavigationView.FooterMenuItems>
+                <ui:NavigationViewItem Content="Diagnostics" Icon="{ui:SymbolIcon Stethoscope24}" TargetPageType="{x:Type views:DiagnosticsPage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItem Content="Settings" Icon="{ui:SymbolIcon Settings24}" TargetPageType="{x:Type views:SettingsPage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItem Content="About" Icon="{ui:SymbolIcon Info24}" TargetPageType="{x:Type views:AboutPage}" NavigationCacheMode="Enabled" />
+            </ui:NavigationView.FooterMenuItems>
+            <ui:NavigationView.ContentOverlay>
+                <Grid>
+                    <ui:SnackbarPresenter x:Name="SnackbarPresenter" />
+                </Grid>
+            </ui:NavigationView.ContentOverlay>
+        </ui:NavigationView>
+
+        <ui:ContentDialogHost x:Name="RootContentDialog" Grid.Row="0" Grid.RowSpan="2" />
+    </Grid>
+</ui:FluentWindow>

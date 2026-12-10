@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- The Windows 10 2004 SDK projection gives access to the system media sessions (now playing). -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Relay</AssemblyName>
+    <RootNamespace>Relay.Manager</RootNamespace>
+    <Product>Relay</Product>
+    <Company>Relay contributors</Company>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\res\app.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <!-- English only: no satellite resource folders in the published app. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Fluent 2 / Windows 11 controls, Mica / Acrylic and the navigation shell. -->
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\res\app.ico" Link="Assets\app.ico" />
+  </ItemGroup>
+
+  <!-- Interface languages (English text -> translation), loaded by Services/Loc.cs. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\*.json" LogicalName="Relay.Manager.Localization.%(Filename).json" />
+  </ItemGroup>
+
+  <!-- WPF projects leave System.IO out of the implicit usings (Path is also a WPF shape). -->
+  <ItemGroup>
+    <Using Include="System.IO" />
+  </ItemGroup>
+</Project>

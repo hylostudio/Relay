@@ -1,0 +1,12 @@
+build/
+*.exe
+*.o
+dist/
+third_party/
+.claude/
+CLAUDE.md
+__pycache__/
+*.py[cod]
+Manager/bin/
+Manager/obj/
+.tools/

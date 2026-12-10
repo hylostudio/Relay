@@ -1,0 +1,180 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using Relay.Manager.Services;
+using Wpf.Ui.Controls;
+using TextBlock = System.Windows.Controls.TextBlock;
+
+namespace Relay.Manager.Views;
+
+public partial class TaskbarPage : Page
+{
+    private bool _loading;
+
+    public TaskbarPage()
+    {
+        InitializeComponent();
+    }
+
+    private void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        _loading = true;
+        WidgetSwitch.IsChecked = TaskbarSettings.ShowOnTaskbar;
+        PlateSwitch.IsChecked = TaskbarSettings.BackgroundPlate;
+        HideSwitch.IsChecked = TaskbarSettings.HideLastKnown;
+        OffsetSlider.Value = TaskbarSettings.Offset;
+        var s = AppState.Current.Settings;
+        MediaSwitch.IsChecked = s.MediaCardOnTaskbar;
+        MediaPositionBox.SelectedItem = MediaPositionBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.MediaCardPosition) ?? MediaPositionBox.Items[0];
+        MediaOffsetSlider.Value = s.MediaCardOffset;
+        MediaWidthSlider.Value = s.MediaCardWidth;
+        MediaPausedCheck.IsChecked = s.MediaCardShowWhenPaused;
+        MediaButtonsCheck.IsChecked = s.MediaCardButtons;
+        UpdateMediaTexts();
+        _loading = false;
+        ClockTime.Text = DateTime.Now.ToString("t");
+        ClockDate.Text = DateTime.Now.ToString("d");
+        MonitorInfo.IsOpen = !MonitorBridge.IsRunning;
+        SafeInfo.IsOpen = AppState.Current.Snapshot?.TaskbarMode == "safe";
+        UpdatePreview();
+        BuildDeviceToggles();
+    }
+
+    private void UpdateMediaTexts()
+    {
+        MediaOffsetText.Text = $"Distance from the edge: {MediaOffsetSlider.Value:0} px";
+        MediaWidthText.Text = $"Width: {MediaWidthSlider.Value:0} px";
+    }
+
+    private void SaveMedia()
+    {
+        var s = AppState.Current.Settings;
+        s.MediaCardOnTaskbar = MediaSwitch.IsChecked == true;
+        s.MediaCardShowWhenPaused = MediaPausedCheck.IsChecked == true;
+        s.MediaCardButtons = MediaButtonsCheck.IsChecked == true;
+        s.MediaCardOffset = (int)MediaOffsetSlider.Value;
+        s.MediaCardWidth = (int)MediaWidthSlider.Value;
+        if (MediaPositionBox.SelectedItem is ComboBoxItem { Tag: string pos }) s.MediaCardPosition = pos;
+        AppState.Current.Save();
+        Shell.TaskbarMediaHost.Instance.Apply();
+    }
+
+    private void Media_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        SaveMedia();
+    }
+
+    private void MediaPosition_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || !IsLoaded) return;
+        SaveMedia();
+    }
+
+    private void MediaSlider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || !IsLoaded) return;
+        UpdateMediaTexts();
+        SaveMedia();
+    }
+
+    private void UpdatePreview()
+    {
+        PreviewPlate.Background = PlateSwitch.IsChecked == true
+            ? (Brush)FindResource("CardBackgroundFillColorDefaultBrush")
+            : Brushes.Transparent;
+        OffsetText.Text = OffsetSlider.Value <= 0 ? "Right next to it" : $"{OffsetSlider.Value:0} px gap";
+        PreviewPlate.Margin = new Thickness(0, 0, 12 + OffsetSlider.Value / 3, 0);
+    }
+
+    private void Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        TaskbarSettings.ShowOnTaskbar = WidgetSwitch.IsChecked == true;
+        TaskbarSettings.BackgroundPlate = PlateSwitch.IsChecked == true;
+        TaskbarSettings.HideLastKnown = HideSwitch.IsChecked == true;
+        TaskbarSettings.Commit();
+        SafeInfo.IsOpen = false;
+        UpdatePreview();
+    }
+
+    private void Offset_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || !IsLoaded) return;
+        TaskbarSettings.Offset = (int)OffsetSlider.Value;
+        TaskbarSettings.Commit();
+        UpdatePreview();
+    }
+
+    // Per-device visibility shares the monitor's HiddenDevices list (REG_MULTI_SZ of device keys).
+    private static HashSet<string> LoadHidden()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Relay", false);
+        return key?.GetValue("HiddenDevices") is string[] list ? new HashSet<string>(list) : new HashSet<string>();
+    }
+
+    private static void SaveHidden(HashSet<string> hidden)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Relay", true);
+        key?.SetValue("HiddenDevices", hidden.ToArray(), RegistryValueKind.MultiString);
+    }
+
+    private void BuildDeviceToggles()
+    {
+        DeviceToggles.Children.Clear();
+        var hidden = LoadHidden();
+        var devices = AppState.Current.Devices.Where(d => d.IsBatteryMonitored).ToList();
+        NoDevices.Visibility = devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var d in devices)
+        {
+            var toggle = new ToggleSwitch { IsChecked = !hidden.Contains(d.HardwareKey), Tag = d.HardwareKey };
+            toggle.Checked += DeviceToggle_Changed;
+            toggle.Unchecked += DeviceToggle_Changed;
+            var card = new CardControl
+            {
+                Margin = new Thickness(0, 0, 0, 4),
+                Icon = new SymbolIcon { Symbol = Enum.TryParse(d.Icon, out SymbolRegular s) ? s : SymbolRegular.Apps24 },
+                Header = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = d.Name, Style = (Style)FindResource("CardTitle") },
+                        new TextBlock { Text = $"{d.Connection} · {d.BatteryText}", Style = (Style)FindResource("CardDescription") },
+                    },
+                },
+                Content = toggle,
+            };
+            DeviceToggles.Children.Add(card);
+        }
+    }
+
+    private void DeviceToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleSwitch { Tag: string key } t) return;
+        var hidden = LoadHidden();
+        if (t.IsChecked == true) hidden.Remove(key); else hidden.Add(key);
+        SaveHidden(hidden);
+        TaskbarSettings.Commit();
+    }
+
+    private async void RestartMonitor_Click(object sender, RoutedEventArgs e)
+    {
+        string exe = Path.Combine(AppContext.BaseDirectory, "Relay.Tray.exe");
+        if (!File.Exists(exe)) { AppState.Current.Notify("Monitor", "Relay.Tray.exe was not found.", isError: true); return; }
+        try
+        {
+            using (var quit = Process.Start(new ProcessStartInfo(exe, "--quit") { UseShellExecute = false, CreateNoWindow = true }))
+                if (quit != null) await quit.WaitForExitAsync();
+            MonitorBridge.EnsureMonitorStarted();
+            await Task.Delay(1500);
+            MonitorInfo.IsOpen = !MonitorBridge.IsRunning;
+            AppState.Current.Notify("Monitor restarted", "The taskbar widget was recreated.");
+        }
+        catch (Exception ex)
+        {
+            AppState.Current.Notify("Monitor", ex.Message, isError: true);
+        }
+    }
+}

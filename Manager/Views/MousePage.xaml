@@ -1,0 +1,197 @@
+<Page x:Class="Relay.Manager.Views.MousePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Mouse" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+    <StackPanel MaxWidth="1000">
+        <TextBlock x:Name="PageHeading" Text="Mouse" Style="{StaticResource PageTitle}" Margin="0,8,0,4" />
+        <TextBlock x:Name="PageIntro" Text="DPI stages and their LED colours, polling rate, lift-off distance, debounce and button assignments, stored in the mouse itself. Works with VXE / ATK Dragonfly R1 and other Compx-based mice (including Redragon M916 Pro and G49)."
+                   Style="{StaticResource CardDescription}" FontSize="13" TextWrapping="Wrap" />
+
+        <ui:CardControl x:Name="DeviceCard" Icon="{ui:SymbolIcon CursorClick24}" Margin="0,16,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock x:Name="DeviceTitle" Text="Looking for mice…" Style="{StaticResource CardTitle}" />
+                    <TextBlock x:Name="DeviceStatus" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ComboBox x:Name="DeviceBox" MinWidth="200" Margin="0,0,8,0" DisplayMemberPath="Name" SelectionChanged="Device_Changed" />
+                <ui:Button Content="Rescan" Icon="{ui:SymbolIcon ArrowSync24}" Click="Rescan_Click" />
+            </StackPanel>
+        </ui:CardControl>
+
+        <ui:InfoBar x:Name="SleepInfo" Title="The mouse is asleep" Severity="Informational" IsClosable="False" Margin="0,8,0,0"
+                    Message="Move it (or click) so its receiver can reach it, then press Read again." />
+        <ui:InfoBar x:Name="UnknownInfo" Title="Settings not recognised" Severity="Warning" IsClosable="False" Margin="0,8,0,0"
+                    Message="This mouse answered, but its settings did not look like the layout Relay knows, so nothing will be written to it. The details are under Diagnostics." />
+        <ui:InfoBar x:Name="NoneInfo" Title="No supported mouse found" Severity="Informational" IsClosable="False" Margin="0,8,0,0"
+                    Message="Plug in the mouse's receiver or cable and press Rescan. Close the vendor's app (ATK Hub, VXE Hub) if it is open. Other mice: their battery shows on the taskbar, lighting works through OpenRGB, and macros work with any mouse." />
+
+        <StackPanel x:Name="Editor">
+            <StackPanel x:Name="ButtonsSection">
+                <!-- Buttons -->
+                <TextBlock x:Name="ButtonsHeader" Text="Buttons" Style="{StaticResource SectionHeader}" />
+                <Border Style="{StaticResource Surface}" Padding="16,8">
+                    <StackPanel x:Name="ButtonRows" />
+                </Border>
+                <TextBlock Text="Need a key combination, text or media keys on a side button? Make a Relay macro and choose that button as its trigger."
+                           Style="{StaticResource CardDescription}" Margin="2,6,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel x:Name="DpiSection">
+                <!-- DPI and LED -->
+                <TextBlock x:Name="DpiHeader" Text="DPI and LED" Style="{StaticResource SectionHeader}" />
+                <ui:CardControl Icon="{ui:SymbolIcon TopSpeed24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="DPI stages" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="The DPI button cycles through these. The mouse's LED shows the colour of the active stage." Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox x:Name="StageCountBox" MinWidth="120" SelectionChanged="StageCount_Changed" />
+                </ui:CardControl>
+                <Border Style="{StaticResource Surface}" Margin="0,4,0,0" Padding="16,8">
+                    <StackPanel>
+                        <TextBlock x:Name="DpiNote" Style="{StaticResource CardDescription}" TextWrapping="Wrap" Margin="0,4,0,4" Visibility="Collapsed" />
+                        <StackPanel x:Name="StageRows" />
+                    </StackPanel>
+                </Border>
+                <ui:CardControl x:Name="LightCard" Icon="{ui:SymbolIcon Lightbulb24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="DPI light effect" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="How the DPI indicator lights up: off, steady or breathing, with its brightness and speed." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <ComboBox x:Name="LightEffectBox" MinWidth="120" SelectionChanged="Edited">
+                            <ComboBoxItem Content="Off" />
+                            <ComboBoxItem Content="Always on" />
+                            <ComboBoxItem Content="Breathing" />
+                        </ComboBox>
+                        <ComboBox x:Name="LightBrightnessBox" MinWidth="110" Margin="8,0,0,0" SelectionChanged="Edited" ToolTip="Brightness">
+                            <ComboBoxItem Content="Dim" />
+                            <ComboBoxItem Content="Medium" />
+                            <ComboBoxItem Content="Bright" />
+                        </ComboBox>
+                        <ComboBox x:Name="LightSpeedBox" MinWidth="110" Margin="8,0,0,0" SelectionChanged="Edited" ToolTip="Breathing speed">
+                            <ComboBoxItem Content="Slow" />
+                            <ComboBoxItem Content="Medium" />
+                            <ComboBoxItem Content="Fast" />
+                        </ComboBox>
+                    </StackPanel>
+                </ui:CardControl>
+            </StackPanel>
+
+            <StackPanel x:Name="PerformanceSection">
+                <!-- Performance -->
+                <TextBlock x:Name="PerformanceHeader" Text="Performance" Style="{StaticResource SectionHeader}" />
+                <ui:CardControl Icon="{ui:SymbolIcon DataUsage24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Polling rate" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="How often the mouse reports its position. Higher costs battery." Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox x:Name="RateBox" MinWidth="140" SelectionChanged="Edited" />
+                </ui:CardControl>
+                <ui:CardControl x:Name="SensorModeCard" Icon="{ui:SymbolIcon Gauge24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Sensor sampling" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="Competitive mode runs the sensor faster (ATK's competitive firmware); basic mode saves battery." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox x:Name="SensorModeBox" MinWidth="160" SelectionChanged="Edited">
+                        <ComboBoxItem Content="Basic" />
+                        <ComboBoxItem Content="Competitive" />
+                    </ComboBox>
+                </ui:CardControl>
+            </StackPanel>
+
+            <StackPanel x:Name="ParametersSection">
+                <!-- Parameters -->
+                <TextBlock x:Name="ParametersHeader" Text="Parameters" Style="{StaticResource SectionHeader}" />
+                <ui:CardControl x:Name="LiftCard" Icon="{ui:SymbolIcon ArrowAutofitHeight24}">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Lift-off distance" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="How high you can lift the mouse before it stops tracking" Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox x:Name="LiftBox" MinWidth="140" SelectionChanged="Edited" />
+                </ui:CardControl>
+                <ui:CardControl x:Name="DebounceCard" Icon="{ui:SymbolIcon Timer24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Click debounce" Style="{StaticResource CardTitle}" />
+                            <TextBlock x:Name="DebounceText" Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <Slider x:Name="DebounceSlider" Width="200" Minimum="0" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="Debounce_Changed" />
+                </ui:CardControl>
+                <ui:CardControl x:Name="MotionCard" Icon="{ui:SymbolIcon ArrowSyncCircle24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Motion sync" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="Lines sensor reads up with USB polls: smoother, about 1 ms more delay" Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch x:Name="MotionSwitch" Checked="Edited" Unchecked="Edited" />
+                </ui:CardControl>
+                <ui:CardControl x:Name="AngleCard" Icon="{ui:SymbolIcon Ruler24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock x:Name="AngleTitle" Text="Angle snapping" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="Straightens nearly straight lines (nice for drawing, usually off for games)" Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch x:Name="AngleSwitch" Checked="Edited" Unchecked="Edited" />
+                </ui:CardControl>
+                <ui:CardControl x:Name="RippleCard" Icon="{ui:SymbolIcon Pulse24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock x:Name="RippleTitle" Text="Ripple control" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="Smooths jitter at very high DPI" Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch x:Name="RippleSwitch" Checked="Edited" Unchecked="Edited" />
+                </ui:CardControl>
+                <ui:CardControl x:Name="SleepCard" Icon="{ui:SymbolIcon WeatherMoon24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Sleep time" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="How long the mouse waits without moving before it goes to sleep." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ComboBox x:Name="SleepBox" MinWidth="140" SelectionChanged="Edited" />
+                </ui:CardControl>
+                <ui:CardControl x:Name="LongRangeCard" Icon="{ui:SymbolIcon WifiSettings20}" Margin="0,4,0,0">
+                    <ui:CardControl.Header>
+                        <StackPanel>
+                            <TextBlock Text="Ultra long range mode" Style="{StaticResource CardTitle}" />
+                            <TextBlock Text="Stronger wireless link for a receiver far away. Uses more battery." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ui:CardControl.Header>
+                    <ui:ToggleSwitch x:Name="LongRangeSwitch" Checked="Edited" Unchecked="Edited" />
+                </ui:CardControl>
+            </StackPanel>
+
+            <WrapPanel Margin="0,16,0,0">
+                <ui:Button x:Name="ApplyButton" Content="Save to mouse" Appearance="Primary" Icon="{ui:SymbolIcon Save24}" Margin="0,0,8,8" Click="Apply_Click" />
+                <ui:Button x:Name="RevertButton" Content="Undo changes" Icon="{ui:SymbolIcon ArrowUndo24}" Margin="0,0,8,8" Click="Revert_Click" />
+                <ui:Button Content="Read again" Icon="{ui:SymbolIcon ArrowDownload24}" Margin="0,0,8,8" Click="Read_Click" />
+                <ui:Button Content="Restore defaults" Icon="{ui:SymbolIcon ArrowReset24}" Appearance="Transparent" Margin="0,0,8,8" Click="Reset_Click" />
+            </WrapPanel>
+        </StackPanel>
+
+        <TextBlock x:Name="DiagHeader" Text="Diagnostics" Style="{StaticResource SectionHeader}" />
+        <ui:CardExpander x:Name="DiagCard" Icon="{ui:SymbolIcon Bug24}">
+            <ui:CardExpander.Header>
+                <TextBlock Text="What Relay read from the mouse" Style="{StaticResource CardTitle}" />
+            </ui:CardExpander.Header>
+            <TextBox x:Name="DiagText" Style="{StaticResource SelectableText}" FontFamily="Cascadia Mono, Consolas" FontSize="12" />
+        </ui:CardExpander>
+    </StackPanel>
+</Page>

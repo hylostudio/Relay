@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Hardware-free tests for the lighting protocol code shared with the WPF manager.
+       Run from the repository root: dotnet run (project tests/RgbProtocolTests); works on any OS, no NuGet packages. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TestTargetFramework Condition="'$(TestTargetFramework)' == ''">net10.0</TestTargetFramework>
+    <TargetFramework>$(TestTargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Relay.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Manager\Rgb\**\*.cs" Link="Rgb\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\Manager\Mice\Compx\*.cs" Link="Mice\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Manager\Models\Snapshots.cs;..\..\Manager\Services\DeviceEventTracker.cs;..\..\Manager\Services\DeviceCategory.cs;..\..\Manager\Services\Macros\MacroModel.cs;..\..\Manager\Models\KnownDevices.cs;..\..\Manager\Services\DiagnosticsModel.cs;..\..\Manager\Services\Audio\AudioIds.cs" />
+  </ItemGroup>
+</Project>

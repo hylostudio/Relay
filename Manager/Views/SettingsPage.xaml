@@ -1,0 +1,154 @@
+<Page x:Class="Relay.Manager.Views.SettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Settings" Loaded="Page_Loaded">
+    <StackPanel MaxWidth="1000">
+        <TextBlock Text="Settings" Style="{StaticResource PageTitle}" Margin="0,8,0,4" />
+
+        <TextBlock Text="Appearance" Style="{StaticResource SectionHeader}" />
+        <ui:CardControl Icon="{ui:SymbolIcon LocalLanguage24}">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Language" Style="{StaticResource CardTitle}" />
+                    <TextBlock x:Name="LanguageHint" Text="English, Magyar, Deutsch, Polski, 日本語. Applies after a restart of Relay." Style="{StaticResource CardDescription}" TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ui:Button x:Name="RestartButton" Content="Restart now" Icon="{ui:SymbolIcon ArrowClockwise24}" Margin="0,0,8,0" Visibility="Collapsed" Click="Restart_Click" />
+                <ComboBox x:Name="LanguageCombo" Width="180" SelectionChanged="Language_Changed" />
+            </StackPanel>
+        </ui:CardControl>
+        <ui:CardControl Icon="{ui:SymbolIcon DarkTheme24}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="App theme" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="Follow Windows, or always light or dark" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ComboBox x:Name="ThemeCombo" Width="180" SelectionChanged="Appearance_Changed">
+                <ComboBoxItem Content="Use system setting" Tag="System" />
+                <ComboBoxItem Content="Light" Tag="Light" />
+                <ComboBoxItem Content="Dark" Tag="Dark" />
+            </ComboBox>
+        </ui:CardControl>
+        <ui:CardControl Icon="{ui:SymbolIcon Window24}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Window material" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="Mica tints the window with your wallpaper, like Windows Settings" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ComboBox x:Name="BackdropCombo" Width="180" SelectionChanged="Appearance_Changed">
+                <ComboBoxItem Content="Mica" Tag="Mica" />
+                <ComboBoxItem Content="Mica Alt" Tag="Tabbed" />
+                <ComboBoxItem Content="Acrylic" Tag="Acrylic" />
+                <ComboBoxItem Content="Solid" Tag="None" />
+            </ComboBox>
+        </ui:CardControl>
+        <ui:CardExpander Icon="{ui:SymbolIcon Color24}" Margin="0,4,0,0">
+            <ui:CardExpander.Header>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Accent colour" Style="{StaticResource CardTitle}" />
+                        <TextBlock x:Name="AccentText" Style="{StaticResource CardDescription}" />
+                    </StackPanel>
+                    <ui:ToggleSwitch x:Name="SystemAccentSwitch" Grid.Column="1" Content="Windows accent" Margin="12,0,0,0"
+                                     Checked="SystemAccent_Changed" Unchecked="SystemAccent_Changed" />
+                </Grid>
+            </ui:CardExpander.Header>
+            <WrapPanel x:Name="AccentSwatches" />
+        </ui:CardExpander>
+        <ui:CardControl Icon="{ui:SymbolIcon PanelLeftContract24}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <TextBlock Text="Start with a collapsed navigation pane" Style="{StaticResource CardTitle}" />
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch x:Name="CompactSwitch" Checked="Behaviour_Changed" Unchecked="Behaviour_Changed" />
+        </ui:CardControl>
+
+        <TextBlock Text="Startup and behaviour" Style="{StaticResource SectionHeader}" />
+        <ui:CardControl Icon="{ui:SymbolIcon Power24}">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Start the battery monitor with Windows" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="The lightweight native monitor (Relay.Tray.exe) that draws the taskbar widget" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch x:Name="StartupSwitch" Checked="Startup_Changed" Unchecked="Startup_Changed" />
+        </ui:CardControl>
+        <ui:CardControl Icon="{ui:SymbolIcon GridDots24}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Start Relay in the tray at sign-in" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="Needed for the quick panel, the taskbar music card, flyouts and disk-space warnings after a restart" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch x:Name="TrayStartSwitch" Checked="TrayStart_Changed" Unchecked="TrayStart_Changed" />
+        </ui:CardControl>
+        <ui:CardControl Icon="{ui:SymbolIcon ArrowMinimize24}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Closing the window keeps Relay in the notification area" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="Off: closing the window exits the manager (the battery monitor keeps running)" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ui:ToggleSwitch x:Name="TraySwitch" Checked="Behaviour_Changed" Unchecked="Behaviour_Changed" />
+        </ui:CardControl>
+        <ui:CardControl Icon="{ui:SymbolIcon ArrowSync24}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Refresh the device list" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="The list also updates instantly whenever the monitor finds a change" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ComboBox x:Name="RefreshCombo" Width="180" SelectionChanged="Behaviour_Changed">
+                <ComboBoxItem Content="Every 5 seconds" Tag="5" />
+                <ComboBoxItem Content="Every 15 seconds" Tag="15" />
+                <ComboBoxItem Content="Every 30 seconds" Tag="30" />
+                <ComboBoxItem Content="Every minute" Tag="60" />
+            </ComboBox>
+        </ui:CardControl>
+
+        <ui:CardControl Icon="{ui:SymbolIcon Battery1024}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Check battery levels" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="How often the monitor asks the devices. A sleeping mouse or headset is re-checked every 20 seconds and shows up the moment you move it." Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ComboBox x:Name="PollCombo" Width="180" SelectionChanged="Poll_Changed">
+                <ComboBoxItem Content="Every 30 seconds" Tag="30" />
+                <ComboBoxItem Content="Every minute" Tag="60" />
+                <ComboBoxItem Content="Every 2 minutes" Tag="120" />
+                <ComboBoxItem Content="Every 5 minutes" Tag="300" />
+            </ComboBox>
+        </ui:CardControl>
+
+        <TextBlock Text="Data" Style="{StaticResource SectionHeader}" />
+        <ui:CardAction Icon="{ui:SymbolIcon FolderOpen24}" Click="OpenData_Click">
+            <StackPanel>
+                <TextBlock Text="Open the data folder" Style="{StaticResource CardTitle}" />
+                <TextBlock x:Name="DataPath" Style="{StaticResource CardDescription}" />
+            </StackPanel>
+        </ui:CardAction>
+        <ui:CardAction Icon="{ui:SymbolIcon DocumentText24}" Margin="0,4,0,0" Click="OpenLog_Click">
+            <StackPanel>
+                <TextBlock Text="Open the log" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="manager.log: errors Relay recovered from, with details for troubleshooting" Style="{StaticResource CardDescription}" />
+            </StackPanel>
+        </ui:CardAction>
+        <ui:CardControl Icon="{ui:SymbolIcon ArrowReset24}" Margin="0,4,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Reset lighting memory" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="Forget saved effects, scenes, key calibrations and experimental permissions" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <ui:Button Content="Reset" Appearance="Danger" Click="ResetLighting_Click" />
+        </ui:CardControl>
+    </StackPanel>
+</Page>

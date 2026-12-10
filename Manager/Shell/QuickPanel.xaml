@@ -1,0 +1,230 @@
+<ui:FluentWindow x:Class="Relay.Manager.Shell.QuickPanel"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:views="clr-namespace:Relay.Manager.Views"
+                 Title="Relay" Width="376" SizeToContent="Height" ResizeMode="NoResize"
+                 ShowInTaskbar="False" Topmost="True" WindowStartupLocation="Manual"
+                 ExtendsContentIntoTitleBar="True" WindowBackdropType="Acrylic" WindowCornerPreference="Round"
+                 UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal"
+                 Deactivated="Window_Deactivated" PreviewKeyDown="Window_PreviewKeyDown">
+    <ui:FluentWindow.Resources>
+        <views:SymbolConverter x:Key="Symbol" />
+        <Style x:Key="PanelHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="2,14,0,6" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style x:Key="PanelCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+    </ui:FluentWindow.Resources>
+
+    <Grid x:Name="Root">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="Slide" />
+        </Grid.RenderTransform>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel Margin="14,12,14,14">
+            <!-- Header -->
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/app.ico" Width="18" Height="18" />
+                    <TextBlock Text="Relay" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <ui:Button Appearance="Transparent" BorderThickness="0" Padding="7" Icon="{ui:SymbolIcon ArrowSync24}" ToolTip="Refresh devices" Click="Refresh_Click" />
+                    <ui:Button Appearance="Transparent" BorderThickness="0" Padding="7" Icon="{ui:SymbolIcon Settings24}" ToolTip="Settings" Click="Settings_Click" />
+                    <ui:Button Appearance="Transparent" BorderThickness="0" Padding="7" Icon="{ui:SymbolIcon Open24}" ToolTip="Open Relay" Click="Open_Click" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Now playing -->
+            <Border x:Name="MediaCard" Style="{StaticResource PanelCard}" Margin="0,12,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="MediaArt" Width="64" Height="64" CornerRadius="6" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                            <ui:SymbolIcon x:Name="MediaArtGlyph" Symbol="MusicNote224" FontSize="26" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="MediaApp" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="MediaTitle" FontSize="14" FontWeight="SemiBold" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock x:Name="MediaArtist" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Orientation="Horizontal" Margin="-7,4,0,0">
+                                <ui:Button x:Name="PrevButton" Appearance="Transparent" BorderThickness="0" Padding="7" Icon="{ui:SymbolIcon Previous24}" ToolTip="Previous" Click="Prev_Click" />
+                                <ui:Button x:Name="PlayButton" Appearance="Transparent" BorderThickness="0" Padding="7" Icon="{ui:SymbolIcon Play24}" ToolTip="Play / pause" Click="Play_Click" />
+                                <ui:Button x:Name="NextButton" Appearance="Transparent" BorderThickness="0" Padding="7" Icon="{ui:SymbolIcon Next24}" ToolTip="Next" Click="Next_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                    <Grid x:Name="MediaTimeline" Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="MediaPosition" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <ProgressBar x:Name="MediaProgress" Grid.Column="1" Height="3" Margin="8,0" Minimum="0" Maximum="1" VerticalAlignment="Center" />
+                        <TextBlock x:Name="MediaDuration" Grid.Column="2" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Devices -->
+            <TextBlock Text="Devices" Style="{StaticResource PanelHeader}" />
+            <Border Style="{StaticResource PanelCard}" Padding="4">
+                <StackPanel>
+                    <ItemsControl x:Name="DeviceList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="8,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="{Binding Icon, Mode=OneWay, Converter={StaticResource Symbol}}" FontSize="16" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name, Mode=OneWay}" FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <ProgressBar Height="3" Margin="0,5,0,3" Minimum="0" Maximum="100" Value="{Binding ShownPercent, Mode=OneWay}" />
+                                        <TextBlock Text="{Binding StatusLine, Mode=OneWay}" FontSize="11" Foreground="{DynamicResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="{Binding BatteryIcon, Mode=OneWay, Converter={StaticResource Symbol}}" FontSize="16" Margin="0,0,4,0" />
+                                        <TextBlock Text="{Binding BatteryText, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="NoDevices" Margin="10,10" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Text="No wireless devices are reporting a battery right now. Move the mouse or put on the headset to wake them." />
+                </StackPanel>
+            </Border>
+
+            <!-- Quick tiles -->
+            <UniformGrid Columns="3" Margin="-4,10,-4,0">
+                <Button x:Name="MemoryTile" Style="{StaticResource QuickTile}" Click="Memory_Click" ToolTip="Trim the memory apps are not using right now">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="DeveloperBoard24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Free memory" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="MemoryValue" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="TempTile" Style="{StaticResource QuickTile}" Click="Temp_Click" ToolTip="Delete old temporary files">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="Broom24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Clean temp" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="TempValue" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
+                <ToggleButton x:Name="AwakeTile" Style="{StaticResource QuickToggleTile}" Click="Awake_Click" ToolTip="Stop the PC and the screen from going to sleep while this is on">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="DrinkCoffee24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Keep awake" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="AwakeValue" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </ToggleButton>
+                <Button x:Name="PowerTile" Style="{StaticResource QuickTile}" Click="Power_Click" ToolTip="Switch the power plan">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="Flash24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Power plan" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="PowerValue" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
+                <ToggleButton x:Name="MusicTile" Style="{StaticResource QuickToggleTile}" Click="Music_Click" ToolTip="Show what is playing on the taskbar">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="MusicNote224" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Taskbar music" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="MusicValue" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </ToggleButton>
+                <Button x:Name="LightingTile" Style="{StaticResource QuickTile}" Click="Lighting_Click" ToolTip="Open lighting">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="Lightbulb24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Lighting" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="LightingValue" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="MouseTile" Style="{StaticResource QuickTile}" Click="Mouse_Click" ToolTip="DPI, LED colours, polling rate, buttons">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="CursorClick24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Mouse" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="MouseValue" Text="Settings" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
+                <ToggleButton x:Name="MacroTile" Style="{StaticResource QuickToggleTile}" Click="Macros_Click" ToolTip="Turn all macros on or off">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="Keyboard24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Macros" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="MacroValue" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </ToggleButton>
+            </UniformGrid>
+
+            <!-- Quick colour -->
+            <Border x:Name="ColorRow" Style="{StaticResource PanelCard}" Margin="0,8,0,0" Padding="10,8" Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Quick colour" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <ItemsControl x:Name="Swatches" Grid.Column="1">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource SwatchButton}" Width="26" Height="26" Background="{Binding Mode=OneWay}" Tag="{Binding Mode=OneWay}" Click="Swatch_Click" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+
+            <!-- Storage -->
+            <TextBlock Text="Storage" Style="{StaticResource PanelHeader}" />
+            <Border Style="{StaticResource PanelCard}" Padding="12,8">
+                <ItemsControl x:Name="DriveList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon Symbol="HardDrive24" FontSize="16" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title, Mode=OneWay}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <ProgressBar Height="3" Margin="0,4,0,0" Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Foreground="{Binding Bar, Mode=OneWay}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding Free, Mode=OneWay}" FontSize="11" Margin="12,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</ui:FluentWindow>

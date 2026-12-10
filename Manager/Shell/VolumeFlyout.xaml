@@ -1,0 +1,106 @@
+<ui:FluentWindow x:Class="Relay.Manager.Shell.VolumeFlyout"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 Title="Volume" Width="360" SizeToContent="Height" ResizeMode="NoResize"
+                 ShowInTaskbar="False" ShowActivated="False" Topmost="True" WindowStartupLocation="Manual"
+                 ExtendsContentIntoTitleBar="True" WindowBackdropType="Mica" WindowCornerPreference="Round"
+                 UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
+    <ui:FluentWindow.Resources>
+        <!-- A consistent mixer slider, independent of the application's general slider style. -->
+        <Style x:Key="MixerTrackButton" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RepeatButton">
+                        <Border Background="Transparent" Height="32">
+                            <Border Height="5" CornerRadius="2.5" Background="{TemplateBinding Background}" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MixerSlider" TargetType="Slider">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid Background="Transparent" SnapsToDevicePixels="True">
+                            <Track x:Name="PART_Track" Orientation="Horizontal" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                                   Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource MixerTrackButton}" Background="{TemplateBinding Foreground}" Command="Slider.DecreaseLarge" />
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Style="{StaticResource MixerTrackButton}" Background="{DynamicResource ControlStrongFillColorDefaultBrush}" Command="Slider.IncreaseLarge" />
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="24" Height="24" Focusable="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Grid>
+                                                    <Ellipse Fill="{DynamicResource ControlFillColorDefaultBrush}" Stroke="{DynamicResource ControlStrokeColorDefaultBrush}" StrokeThickness="1" />
+                                                    <Ellipse x:Name="Dot" Width="16" Height="16" Fill="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Dot" Property="Width" Value="19" /><Setter TargetName="Dot" Property="Height" Value="19" /></Trigger>
+                                                    <Trigger Property="IsDragging" Value="True"><Setter TargetName="Dot" Property="Width" Value="13" /><Setter TargetName="Dot" Property="Height" Value="13" /></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </ui:FluentWindow.Resources>
+    <Grid x:Name="Root">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="Slide" />
+        </Grid.RenderTransform>
+        <StackPanel x:Name="MixerLayout" Margin="8">
+            <Grid x:Name="MasterRow" Margin="4,2,4,2" MinHeight="44">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="44" />
+                    <ColumnDefinition Width="30" />
+                </Grid.ColumnDefinitions>
+                <ui:Button x:Name="MasterMute" Appearance="Transparent" BorderBrush="Transparent" Padding="8" Margin="0,0,4,0"
+                           VerticalAlignment="Center" Focusable="False" ToolTip="Master volume" Click="MasterMute_Click">
+                    <ui:SymbolIcon x:Name="MasterIcon" Symbol="Speaker228" FontSize="22" />
+                </ui:Button>
+                <Slider Style="{StaticResource MixerSlider}" x:Name="MasterSlider" Grid.Column="1" Minimum="0" Maximum="100" SmallChange="1" LargeChange="10"
+                        VerticalAlignment="Center" IsMoveToPointEnabled="True" Focusable="False"
+                        ValueChanged="MasterSlider_ValueChanged" MouseWheel="MasterSlider_MouseWheel" />
+                <TextBlock x:Name="MasterText" Grid.Column="2" FontSize="17" VerticalAlignment="Center" Margin="4,0,4,0"
+                           TextAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <ui:Button x:Name="ExpandButton" Visibility="Collapsed" Grid.Column="3" VerticalAlignment="Center" Padding="4" Margin="0,0,4,0" Focusable="False"
+                           ToolTip="Volume for each app" Click="Expand_Click">
+                    <ui:SymbolIcon Symbol="ChevronUp24" FontSize="16" RenderTransformOrigin="0.5,0.5">
+                        <ui:SymbolIcon.RenderTransform>
+                            <RotateTransform x:Name="ChevronRotate" Angle="0" />
+                        </ui:SymbolIcon.RenderTransform>
+                    </ui:SymbolIcon>
+                </ui:Button>
+            </Grid>
+            <Border x:Name="SessionsSeparator" Margin="4,4,4,4" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Visibility="Collapsed" />
+            <ScrollViewer x:Name="SessionsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="360"
+                          Focusable="False" Visibility="Collapsed">
+                <StackPanel>
+                    <Grid Height="24" Margin="12,2,12,6">
+                        <TextBlock x:Name="SessionsTitle" Text="Volume mixer" FontWeight="SemiBold" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </Grid>
+                    <StackPanel x:Name="AppRows" Margin="0,0,4,2" />
+                    <TextBlock x:Name="NoApps" Text="No app is playing sound right now." FontSize="12" Margin="16,0,16,12" Visibility="Collapsed"
+                               TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </ScrollViewer>
+        </StackPanel>
+    </Grid>
+</ui:FluentWindow>

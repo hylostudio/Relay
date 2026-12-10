@@ -1,0 +1,48 @@
+<Page x:Class="Relay.Manager.Views.AboutPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="About" Loaded="Page_Loaded">
+    <StackPanel MaxWidth="1000">
+        <Border Style="{StaticResource Surface}" Margin="0,8,0,0" Padding="24">
+            <StackPanel Orientation="Horizontal">
+                <Image Source="pack://application:,,,/Assets/app.ico" Width="64" Height="64" Margin="0,0,20,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Relay" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBox x:Name="VersionText" Style="{StaticResource SelectableValue}" FontSize="13" />
+                    <TextBlock Text="Every peripheral. One control hub." Style="{StaticResource CardDescription}" FontSize="13" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="Release" Style="{StaticResource SectionHeader}" />
+        <ui:CardExpander Icon="{ui:SymbolIcon Sparkle24}" IsExpanded="True">
+            <ui:CardExpander.Header><TextBlock Text="Initial release" Style="{StaticResource CardTitle}" /></ui:CardExpander.Header>
+            <TextBlock Text="Device management, battery history, hardware inventory and Windows utilities in one hub." TextWrapping="Wrap" />
+        </ui:CardExpander>
+
+        <TextBlock Text="Built with" Style="{StaticResource SectionHeader}" />
+        <ui:CardAction Icon="{ui:SymbolIcon Lightbulb24}" Tag="https://gitlab.com/CalcProgrammer1/OpenRGB" Click="Link_Click">
+            <StackPanel>
+                <TextBlock Text="OpenRGB" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="eVision keyboard protocol reference and the SDK used for other lighting devices (GPL-2.0-or-later)" Style="{StaticResource CardDescription}" />
+            </StackPanel>
+        </ui:CardAction>
+        <ui:CardAction Icon="{ui:SymbolIcon WindowApps24}" Tag="https://github.com/lepoco/wpfui" Click="Link_Click" Margin="0,4,0,0">
+            <StackPanel>
+                <TextBlock Text="WPF UI" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Fluent 2 controls, Mica backdrop and navigation (MIT)" Style="{StaticResource CardDescription}" />
+            </StackPanel>
+        </ui:CardAction>
+        <ui:CardAction Icon="{ui:SymbolIcon Headset24}" Tag="https://github.com/Sapd/HeadsetControl" Click="Link_Click" Margin="0,4,0,0">
+            <StackPanel>
+                <TextBlock Text="HeadsetControl" Style="{StaticResource CardTitle}" />
+                <TextBlock Text="Battery levels for many more headsets (GPL-3.0)" Style="{StaticResource CardDescription}" />
+            </StackPanel>
+        </ui:CardAction>
+
+        <TextBlock Text="Licence" Style="{StaticResource SectionHeader}" />
+        <TextBox Style="{StaticResource SelectableText}" FontSize="13"
+                   Text="Relay is free software under the GNU General Public License v3. Device names and trademarks belong to their owners; Relay is not affiliated with MageGee, eVision, OpenRGB or Microsoft." />
+    </StackPanel>
+</Page>

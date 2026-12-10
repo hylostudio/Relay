@@ -1,0 +1,658 @@
+#include "widget.h"
+
+#include <commctrl.h>
+#include <shellapi.h>
+#include <uiautomation.h>
+#include <algorithm>
+
+// Why this is an overlay and not a child of the taskbar
+// ------------------------------------------------------
+// Earlier versions created the strip as a WS_CHILD of Explorer's Shell_TrayWnd. Windows then
+// attaches the input queue of our UI thread to Explorer's taskbar thread, so every time our thread
+// was busy (HID enumeration, disk flushes, UI Automation calls) the taskbar froze with it. A hung
+// taskbar gets Explorer restarted, we re-attached to the new taskbar within a second, and the loop
+// repeated: "Explorer keeps crashing and the taskbar is gone".
+//
+// The strip is now an ordinary top-level, topmost, non-activating layered window owned by this
+// process only. Nothing here sends a message to an Explorer window: we only read window rectangles
+// (which never blocks), listen to out-of-context WinEvents, and run UI Automation on a separate
+// background thread. Whatever Relay does, Explorer cannot be blocked by it.
+
+namespace {
+
+constexpr UINT WM_WIDGET_SYNC = WM_APP + 40;
+
+HWND g_wnd, g_taskbar, g_tip, g_notify, g_rebar;
+UINT g_clickMsg;
+bool g_light, g_hover;
+bool g_background;  // opaque rounded plate behind the text, for transparent / restyled taskbars
+bool g_syncPosted;
+std::vector<WidgetItem> g_items;
+std::wstring g_tipText;
+RECT g_lastRect{};
+int g_lastDpi = 0;
+SIZE g_size{};
+DWORD g_explorerPid = 0;
+HWINEVENTHOOK g_hookForeground = nullptr, g_hookLocation = nullptr, g_hookSwitch = nullptr, g_hookExplorerUi = nullptr;
+bool g_switching;  // Alt+Tab is held (EVENT_SYSTEM_SWITCHSTART..SWITCHEND)
+constexpr UINT_PTR kResyncTimer = 7;
+
+const wchar_t* kClass = L"RelayWidget";
+
+int Dpi() {
+    UINT d = g_taskbar ? GetDpiForWindow(g_taskbar) : 0;
+    return d ? (int)d : 96;
+}
+int Px(int v) { return MulDiv(v, Dpi(), 96); }
+
+// ---- Widgets-button lookup on a background thread ---------------------------------------------
+// Windows 11 puts the Widgets (weather) button right next to the tray when the taskbar is
+// left-aligned. It is XAML, so only UI Automation knows where it is. UI Automation calls are
+// cross-process and can take a long time while Explorer is busy, so they never run on the thread
+// that owns our windows. The rectangle is published through a small shared, reference-counted block.
+
+struct UiaShared {
+    HANDLE stop = nullptr;
+    HWND taskbar = nullptr;
+    SRWLOCK lock = SRWLOCK_INIT;
+    RECT rect{};
+    volatile LONG refs = 2;  // the widget and the thread
+};
+UiaShared* g_uia = nullptr;
+
+void ReleaseUia(UiaShared* s) {
+    if (s && InterlockedDecrement(&s->refs) == 0) {
+        if (s->stop) CloseHandle(s->stop);
+        delete s;
+    }
+}
+
+DWORD WINAPI UiaThread(LPVOID param) {
+    auto* s = static_cast<UiaShared*>(param);
+    if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        IUIAutomation* uia = nullptr;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, __uuidof(IUIAutomation),
+                                       (void**)&uia)) && uia) {
+            IUIAutomationElement* button = nullptr;
+            ULONGLONG nextSearch = 0;
+            DWORD wait = 1500;  // first look shortly after creation, then every few seconds
+            while (WaitForSingleObject(s->stop, wait) == WAIT_TIMEOUT) {
+                wait = 4000;
+                RECT r{};
+                if (!IsWindow(s->taskbar)) break;
+                if (!button && GetTickCount64() >= nextSearch) {
+                    IUIAutomationElement* root = nullptr;
+                    IUIAutomationCondition* cond = nullptr;
+                    VARIANT id;
+                    VariantInit(&id);
+                    id.vt = VT_BSTR;
+                    id.bstrVal = SysAllocString(L"WidgetsButton");
+                    if (SUCCEEDED(uia->ElementFromHandle(s->taskbar, &root)) && root &&
+                        SUCCEEDED(uia->CreatePropertyCondition(UIA_AutomationIdPropertyId, id, &cond)) && cond)
+                        root->FindFirst(TreeScope_Descendants, cond, &button);
+                    VariantClear(&id);
+                    if (cond) cond->Release();
+                    if (root) root->Release();
+                    // Windows 10, Widgets turned off or centred taskbar: do not rescan the whole tree constantly.
+                    if (!button) nextSearch = GetTickCount64() + 30000;
+                }
+                if (button && FAILED(button->get_CurrentBoundingRectangle(&r))) {
+                    button->Release();  // stale (Widgets turned off, Explorer restarted): look it up again later
+                    button = nullptr;
+                    r = {};
+                }
+                AcquireSRWLockExclusive(&s->lock);
+                s->rect = r;
+                ReleaseSRWLockExclusive(&s->lock);
+            }
+            if (button) button->Release();
+            uia->Release();
+        }
+        CoUninitialize();
+    }
+    ReleaseUia(s);
+    return 0;
+}
+
+void StartUia() {
+    auto* s = new UiaShared();
+    s->stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    s->taskbar = g_taskbar;
+    HANDLE t = s->stop ? CreateThread(nullptr, 0, UiaThread, s, 0, nullptr) : nullptr;
+    if (!t) {  // no background lookup: simply never step past the Widgets button
+        s->refs = 1;
+        ReleaseUia(s);
+        return;
+    }
+    CloseHandle(t);
+    g_uia = s;
+}
+
+void StopUia() {
+    if (!g_uia) return;
+    SetEvent(g_uia->stop);  // the thread exits on its own; we never wait for it on the UI thread
+    ReleaseUia(g_uia);
+    g_uia = nullptr;
+}
+
+RECT WidgetsButtonRect() {
+    RECT r{};
+    if (!g_uia) return r;
+    AcquireSRWLockShared(&g_uia->lock);
+    r = g_uia->rect;
+    ReleaseSRWLockShared(&g_uia->lock);
+    return r;
+}
+
+// ---- drawing ----------------------------------------------------------------------------------
+
+void ApplyTipTheme() {
+    if (!g_tip) return;
+    using SetWindowThemeFn = HRESULT(WINAPI*)(HWND, LPCWSTR, LPCWSTR);
+    static HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    static auto setTheme = ux ? (SetWindowThemeFn)GetProcAddress(ux, "SetWindowTheme") : nullptr;
+    if (setTheme) {
+        setTheme(g_tip, g_light ? L"Explorer" : L"DarkMode_Explorer", nullptr);
+        SendMessageW(g_tip, WM_THEMECHANGED, 0, 0);  // our own tooltip window, same thread
+    }
+}
+
+wchar_t Glyph(DeviceKind k, bool bluetooth) {
+    switch (k) {
+        case DeviceKind::Headset:  return 0xE7F6;  // Headphone
+        case DeviceKind::Mouse:    return 0xE962;  // Mouse
+        case DeviceKind::Keyboard: return 0xE765;  // KeyboardClassic
+        case DeviceKind::Gamepad:  return 0xE7FC;  // Game
+        case DeviceKind::Phone:    return 0xE8EA;  // CellPhone
+        default:                   return bluetooth ? 0xE702 : 0xE772;  // Bluetooth / Devices
+    }
+}
+constexpr wchar_t kBolt = 0xE945;            // LightningBolt
+constexpr wchar_t kBatteryUnknown = 0xE996;  // shown when there is nothing to display
+
+// Creates a font, falling back when the preferred face is not installed (GDI would silently substitute).
+HFONT MakeFont(int px, int weight, const wchar_t* face, const wchar_t* fallback) {
+    for (const wchar_t* f : { face, fallback }) {
+        HFONT h = CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                              ANTIALIASED_QUALITY, DEFAULT_PITCH, f);
+        HDC dc = CreateCompatibleDC(nullptr);
+        HGDIOBJ o = SelectObject(dc, h);
+        wchar_t got[LF_FACESIZE] = {};
+        GetTextFaceW(dc, LF_FACESIZE, got);
+        SelectObject(dc, o);
+        DeleteDC(dc);
+        if (!_wcsicmp(got, f) || f == fallback) return h;
+        DeleteObject(h);
+    }
+    return nullptr;
+}
+
+// Grayscale coverage mask of a string, cropped to its ink bounds.
+struct Mask {
+    int w = 0, h = 0;
+    std::vector<BYTE> a;
+};
+
+Mask RenderMask(const std::wstring& s, HFONT font) {
+    Mask m;
+    HDC dc = CreateCompatibleDC(nullptr);
+    HGDIOBJ of = SelectObject(dc, font);
+    SIZE sz;
+    GetTextExtentPoint32W(dc, s.c_str(), (int)s.size(), &sz);
+    int W = sz.cx + 8, H = sz.cy + 8;
+    BITMAPINFO bi{};
+    bi.bmiHeader = { sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB };
+    void* bits = nullptr;
+    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HGDIOBJ ob = SelectObject(dc, bmp);
+    memset(bits, 0, (size_t)W * H * 4);
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(255, 255, 255));
+    TextOutW(dc, 4, 4, s.c_str(), (int)s.size());
+    GdiFlush();
+    auto* p = static_cast<DWORD*>(bits);
+    int x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            if (p[y * W + x] & 0xFF) { x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
+    if (x1 >= 0) {
+        m.w = x1 - x0 + 1;
+        m.h = y1 - y0 + 1;
+        m.a.resize((size_t)m.w * m.h);
+        for (int y = 0; y < m.h; y++)
+            for (int x = 0; x < m.w; x++) m.a[y * m.w + x] = (BYTE)(p[(y0 + y) * W + x0 + x] & 0xFF);
+    }
+    SelectObject(dc, ob);
+    SelectObject(dc, of);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+    return m;
+}
+
+struct Rgb { int r, g, b; };
+
+struct Canvas {
+    int w, h;
+    std::vector<DWORD> px;  // premultiplied BGRA
+    Canvas(int w_, int h_) : w(w_), h(h_), px((size_t)w_ * h_, 0) {}
+    void Blend(int x, int y, Rgb c, int a) {  // source-over, a = 0..255
+        if (x < 0 || y < 0 || x >= w || y >= h || a <= 0) return;
+        DWORD d = px[y * w + x];
+        int inv = 255 - a;
+        int da = d >> 24, dr = (d >> 16) & 255, dg = (d >> 8) & 255, db = d & 255;
+        int oa = a + da * inv / 255;
+        int orr = c.r * a / 255 + dr * inv / 255;
+        int og = c.g * a / 255 + dg * inv / 255;
+        int ob = c.b * a / 255 + db * inv / 255;
+        px[y * w + x] = ((DWORD)oa << 24) | ((DWORD)orr << 16) | ((DWORD)og << 8) | (DWORD)ob;
+    }
+    void Draw(const Mask& m, int x, int y, Rgb c, int alpha) {
+        for (int j = 0; j < m.h; j++)
+            for (int i = 0; i < m.w; i++) Blend(x + i, y + j, c, m.a[j * m.w + i] * alpha / 255);
+    }
+};
+
+struct Piece { Mask m; Rgb color; int alpha; int gapAfter; };
+
+std::vector<Piece> Layout(int& width) {
+    Rgb fg = g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 };
+    Rgb red = g_light ? Rgb{ 196, 30, 40 } : Rgb{ 255, 90, 90 };
+    Rgb charge = g_light ? Rgb{ 0, 120, 212 } : Rgb{ 96, 205, 255 };
+    HFONT icons = MakeFont(Px(16), FW_NORMAL, L"Segoe Fluent Icons", L"Segoe MDL2 Assets");
+    HFONT bolt = MakeFont(Px(11), FW_NORMAL, L"Segoe Fluent Icons", L"Segoe MDL2 Assets");
+    HFONT text = MakeFont(Px(13), FW_NORMAL, L"Segoe UI Variable Text", L"Segoe UI");
+
+    std::vector<Piece> out;
+    if (g_items.empty()) out.push_back({ RenderMask(std::wstring(1, kBatteryUnknown), icons), fg, 110, 0 });
+    for (size_t i = 0; i < g_items.size(); i++) {
+        const auto& it = g_items[i];
+        int a = it.dim ? 120 : 255;
+        Rgb tc = it.low ? red : fg;
+        out.push_back({ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons), fg, a, Px(5) });
+        std::wstring t = !it.text.empty() ? it.text : it.percent >= 0 ? std::to_wstring(it.percent) + L"%" : L"?";
+        out.push_back({ RenderMask(t, text), tc, a, it.charging ? Px(2) : 0 });
+        if (it.charging) out.push_back({ RenderMask(std::wstring(1, kBolt), bolt), charge, a, 0 });
+        out.back().gapAfter = i + 1 < g_items.size() ? Px(14) : 0;
+    }
+    DeleteObject(icons);
+    DeleteObject(bolt);
+    DeleteObject(text);
+
+    width = Px(8) * 2;
+    for (auto& p : out) width += p.m.w + p.gapAfter;
+    return out;
+}
+
+int TaskbarHeight() {
+    RECT bar{};
+    GetWindowRect(g_taskbar, &bar);  // reading a rectangle never sends a message to Explorer
+    return bar.bottom - bar.top;
+}
+
+void Paint() {
+    if (!g_wnd || !g_taskbar) return;
+    int H = TaskbarHeight();
+    int W = 0;
+    auto pieces = Layout(W);
+    if (W <= 0 || H <= 0) return;
+    Canvas cv(W, H);
+
+    // Nearly transparent background so the whole strip receives mouse input,
+    // plus a rounded hover highlight like the system tray icons have.
+    for (auto& p : cv.px) p = 0x01000000;
+    auto roundRect = [&](int inset, int r, Rgb c, int a) {
+        for (int y = inset; y < H - inset; y++)
+            for (int x = 0; x < W; x++) {
+                int dx = x < r ? r - x : (x >= W - r ? x - (W - r - 1) : 0);
+                int dy = y < inset + r ? inset + r - y : (y >= H - inset - r ? y - (H - inset - r - 1) : 0);
+                if (dx * dx + dy * dy <= r * r) cv.Blend(x, y, c, a);
+            }
+    };
+    if (g_background) roundRect(Px(4), Px(6), g_light ? Rgb{ 243, 243, 243 } : Rgb{ 32, 32, 32 }, 240);
+    if (g_hover) roundRect(Px(4), Px(4), g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }, g_light ? 20 : 26);
+
+    int x = Px(8);
+    for (auto& p : pieces) {
+        cv.Draw(p.m, x, (H - p.m.h) / 2, p.color, p.alpha);
+        x += p.m.w + p.gapAfter;
+    }
+
+    HDC screen = GetDC(nullptr);
+    HDC mem = CreateCompatibleDC(screen);
+    BITMAPINFO bi{};
+    bi.bmiHeader = { sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB };
+    void* bits = nullptr;
+    HBITMAP bmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bmp && bits) {
+        memcpy(bits, cv.px.data(), (size_t)W * H * 4);
+        HGDIOBJ ob = SelectObject(mem, bmp);
+        g_size = { W, H };
+        SIZE sz{ W, H };
+        POINT src{ 0, 0 };
+        BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        UpdateLayeredWindow(g_wnd, screen, nullptr, &sz, mem, &src, 0, &bf, ULW_ALPHA);
+        SelectObject(mem, ob);
+        DeleteObject(bmp);
+    }
+    DeleteDC(mem);
+    ReleaseDC(nullptr, screen);
+    g_lastRect = {};  // force a re-position with the new size
+}
+
+// ---- placement --------------------------------------------------------------------------------
+
+bool IsShellWindow(HWND w) {
+    wchar_t cls[64]{};
+    GetClassNameW(w, cls, ARRAYSIZE(cls));
+    return !wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd") ||
+           !wcscmp(cls, L"Shell_SecondaryTrayWnd") || !wcscmp(cls, L"Windows.UI.Core.CoreWindow") ||
+           !wcscmp(cls, L"XamlExplorerHostIslandWindow") || !wcscmp(cls, L"TopLevelWindowForOverflowXamlIsland");
+}
+
+// A game, video or presentation covers the whole monitor: the taskbar is hidden then, so are we.
+// Only the foreground window on the taskbar's own monitor counts: Windows reports "busy" for a
+// full-screen window on any monitor (an OBS projector on a second screen, for example), which used
+// to hide the widget on the main taskbar as well.
+bool FullscreenOnMonitor(HMONITOR mon) {
+    HWND fg = GetForegroundWindow();
+    if (!fg || fg == g_wnd || IsShellWindow(fg)) return false;
+    if (MonitorFromWindow(fg, MONITOR_DEFAULTTONULL) != mon) return false;
+    QUERY_USER_NOTIFICATION_STATE st{};
+    if (SUCCEEDED(SHQueryUserNotificationState(&st)) && (st == QUNS_RUNNING_D3D_FULL_SCREEN || st == QUNS_PRESENTATION_MODE))
+        return true;
+    MONITORINFO mi{ sizeof(mi) };
+    if (!GetMonitorInfoW(mon, &mi)) return false;
+    RECT r{};
+    GetWindowRect(fg, &r);
+    return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right &&
+           r.bottom >= mi.rcMonitor.bottom;
+}
+
+// Alt+Tab / Task View: the switcher covers the screen and dims everything behind it. Our topmost
+// window would float on top of it, looking detached from the taskbar, so it hides meanwhile.
+bool TaskSwitcherActive() {
+    if (g_switching) return true;
+    HWND fg = GetForegroundWindow();
+    if (!fg) return false;
+    wchar_t cls[64]{};
+    GetClassNameW(fg, cls, ARRAYSIZE(cls));
+    if (!wcscmp(cls, L"MultitaskingViewFrame") || !wcscmp(cls, L"TaskSwitcherWnd") || !wcscmp(cls, L"TaskSwitcherOverlayWnd"))
+        return true;
+    if (wcscmp(cls, L"XamlExplorerHostIslandWindow") != 0) return false;
+    wchar_t title[64]{};
+    GetWindowTextW(fg, title, ARRAYSIZE(title));
+    if (!wcscmp(title, L"Task Switching") || !wcscmp(title, L"Task View")) return true;
+    // Other languages: the switcher host is a window as large as its monitor.
+    MONITORINFO mi{ sizeof(mi) };
+    RECT r{};
+    if (!GetWindowRect(fg, &r) || !GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+    long w = mi.rcMonitor.right - mi.rcMonitor.left, h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    return (r.right - r.left) * 10 >= w * 9 && (r.bottom - r.top) * 10 >= h * 9;
+}
+
+// True when the taskbar window currently sits above us in the topmost band (e.g. it was clicked).
+bool TaskbarAboveUs() {
+    int guard = 0;
+    for (HWND h = GetWindow(g_wnd, GW_HWNDPREV); h && guard < 512; h = GetWindow(h, GW_HWNDPREV), guard++)
+        if (h == g_taskbar) return true;
+    return false;
+}
+
+void Sync(bool forceRaise) {
+    if (!widget::Alive()) return;
+    if (Dpi() != g_lastDpi) { g_lastDpi = Dpi(); Paint(); }
+    if (g_size.cy != TaskbarHeight()) Paint();
+
+    RECT bar{};
+    GetWindowRect(g_taskbar, &bar);
+    HMONITOR mon = MonitorFromWindow(g_taskbar, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{ sizeof(mi) };
+    GetMonitorInfoW(mon, &mi);
+    RECT onScreen{};
+    IntersectRect(&onScreen, &bar, &mi.rcMonitor);
+    int barH = bar.bottom - bar.top;
+    // Auto-hidden taskbar slides off screen; a fullscreen app hides it under itself.
+    bool show = IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
+                !FullscreenOnMonitor(mon) && !TaskSwitcherActive();
+    if (!show) {
+        if (IsWindowVisible(g_wnd)) ShowWindow(g_wnd, SW_HIDE);
+        g_lastRect = {};
+        return;
+    }
+
+    HWND tray = FindWindowExW(g_taskbar, nullptr, L"TrayNotifyWnd", nullptr);
+    if (!tray) return;
+    RECT tr{};
+    GetWindowRect(tray, &tr);
+    // Right-to-left Windows (Hebrew, Arabic) mirrors the taskbar: the tray is on the left and we
+    // sit to its right.
+    bool rtl = (GetWindowLongW(g_taskbar, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) != 0;
+    int edge = rtl ? tr.right : tr.left;
+    // Windows 10: News and Interests / Weather sits in ShellFeedsTaskbarViewWindow immediately left of the tray.
+    HWND feeds = FindWindowExW(g_taskbar, nullptr, L"ShellFeedsTaskbarViewWindow", nullptr);
+    if (!rtl && feeds && IsWindowVisible(feeds)) {
+        RECT fr{};
+        GetWindowRect(feeds, &fr);
+        if (fr.left < edge && fr.right > fr.left) edge = fr.left;
+    }
+    // Step past the Widgets button when it sits where we would go.
+    RECT wb = WidgetsButtonRect();
+    if (wb.right > wb.left && wb.top < bar.bottom && wb.bottom > bar.top &&
+        (rtl ? wb.left < edge + g_size.cx + Px(2) && wb.right > edge : wb.right > edge - g_size.cx - Px(2) && wb.left < edge))
+        edge = rtl ? wb.right : wb.left;
+
+    int x = rtl ? edge + Px(2) : edge - g_size.cx - Px(2);
+    // Optional user override in DPI-independent pixels (e.g. for custom padding).
+    DWORD customOffset = 0, sz = sizeof(customOffset);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Relay", L"TaskbarOffset", RRF_RT_REG_DWORD, nullptr,
+                     &customOffset, &sz) == ERROR_SUCCESS)
+        x += rtl ? Px((int)customOffset) : -Px((int)customOffset);
+
+    // Windows 10: Explorer re-expands the task buttons on its own layout passes; narrow them again.
+    // SWP_ASYNCWINDOWPOS posts the request instead of waiting for Explorer to process it.
+    if (!rtl && g_rebar && IsWindow(g_rebar)) {
+        RECT rr{};
+        GetWindowRect(g_rebar, &rr);
+        if (rr.right > x && x > rr.left) {
+            POINT tl{ rr.left, rr.top };
+            ScreenToClient(g_taskbar, &tl);
+            SetWindowPos(g_rebar, nullptr, tl.x, tl.y, x - rr.left, rr.bottom - rr.top,
+                         SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        }
+    }
+
+    RECT want{ x, bar.top, x + g_size.cx, bar.top + g_size.cy };
+    bool moved = !EqualRect(&want, &g_lastRect);
+    bool raise = forceRaise || !IsWindowVisible(g_wnd) || TaskbarAboveUs();
+    if (!moved && !raise) return;
+    g_lastRect = want;
+    SetWindowPos(g_wnd, HWND_TOPMOST, want.left, want.top, g_size.cx, g_size.cy,
+                 SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+}
+
+// Out-of-context WinEvents arrive through our own message loop; coalesce them into one sync.
+void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD) {
+    if (!g_wnd) return;
+    if (event == EVENT_OBJECT_LOCATIONCHANGE && (hwnd != g_taskbar || idObject != OBJID_WINDOW || idChild != CHILDID_SELF))
+        return;
+    if (event == EVENT_SYSTEM_SWITCHSTART) g_switching = true;
+    if (event == EVENT_SYSTEM_SWITCHEND) g_switching = false;
+    if (!g_syncPosted) {
+        g_syncPosted = true;
+        PostMessageW(g_wnd, WM_WIDGET_SYNC, 0, 0);
+    }
+    // Opening a tray menu or flyout raises the taskbar over us a moment after the event that
+    // announced it; check again shortly so we are covered for one frame at most, not until the next event.
+    if (event != EVENT_OBJECT_LOCATIONCHANGE) SetTimer(g_wnd, kResyncTimer, 120, nullptr);
+}
+
+LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+        case WM_WIDGET_SYNC:
+            g_syncPosted = false;
+            Sync(false);
+            return 0;
+        case WM_TIMER:
+            if (wp == kResyncTimer) {
+                KillTimer(h, kResyncTimer);
+                Sync(false);
+                return 0;
+            }
+            break;
+        case WM_MOUSEMOVE:
+            if (!g_hover) {
+                g_hover = true;
+                TRACKMOUSEEVENT t{ sizeof(t), TME_LEAVE, h, 0 };
+                TrackMouseEvent(&t);
+                Paint();
+                Sync(false);
+            }
+            return 0;
+        case WM_MOUSELEAVE:
+            g_hover = false;
+            Paint();
+            Sync(false);
+            return 0;
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+            PostMessageW(g_notify, g_clickMsg, msg == WM_RBUTTONUP ? 1 : 0, 0);  // left: quick panel, right: menu
+            return 0;
+        case WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+}  // namespace
+
+namespace widget {
+
+bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
+    Destroy();
+    g_taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
+    if (!g_taskbar || !IsWindowVisible(g_taskbar) || !FindWindowExW(g_taskbar, nullptr, L"TrayNotifyWnd", nullptr)) {
+        g_taskbar = nullptr;
+        return false;
+    }
+    RECT tb{};
+    GetWindowRect(g_taskbar, &tb);
+    if (tb.bottom - tb.top <= 0 || tb.bottom - tb.top > tb.right - tb.left) { g_taskbar = nullptr; return false; }  // vertical: tray icons
+    GetWindowThreadProcessId(g_taskbar, &g_explorerPid);
+    // Windows 11's taskbar is a XAML island; on Windows 10 the task buttons live in ReBarWindow32
+    // and have to be narrowed so they never slide under the widget.
+    g_rebar = FindWindowExW(g_taskbar, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr)
+                  ? nullptr
+                  : FindWindowExW(g_taskbar, nullptr, L"ReBarWindow32", nullptr);
+    g_notify = notifyWnd;
+    g_clickMsg = clickMsg;
+    g_light = lightTheme;
+
+    static bool registered = false;
+    if (!registered) {
+        WNDCLASSEXW wc{ sizeof(wc) };
+        wc.lpfnWndProc = WidgetProc;
+        wc.hInstance = inst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = kClass;
+        registered = RegisterClassExW(&wc) != 0;
+    }
+    // Top-level, no parent and no owner: never shares an input queue with Explorer.
+    g_wnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, kClass,
+                            L"Relay taskbar status", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, inst, nullptr);
+    if (!g_wnd) { g_taskbar = nullptr; return false; }
+
+    INITCOMMONCONTROLSEX icc{ sizeof(icc), ICC_WIN95_CLASSES };
+    InitCommonControlsEx(&icc);
+    g_tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0,
+                            notifyWnd, nullptr, inst, nullptr);
+    if (g_tip) {
+        ApplyTipTheme();
+        TTTOOLINFOW ti{ sizeof(ti) };
+        ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+        ti.hwnd = notifyWnd;
+        ti.uId = (UINT_PTR)g_wnd;
+        ti.lpszText = const_cast<wchar_t*>(g_tipText.empty() ? L"Relay" : g_tipText.c_str());
+        SendMessageW(g_tip, TTM_ADDTOOLW, 0, (LPARAM)&ti);
+        SendMessageW(g_tip, TTM_SETMAXTIPWIDTH, 0, 600);
+    }
+
+    // Follow the taskbar (auto-hide, size, DPI) and re-raise after it is clicked. Both hooks are
+    // out-of-context: Explorer is never asked to load anything of ours.
+    g_hookForeground = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnWinEvent, 0, 0,
+                                       WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    g_hookLocation = SetWinEventHook(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, OnWinEvent,
+                                     g_explorerPid, 0, WINEVENT_OUTOFCONTEXT);
+    g_hookSwitch = SetWinEventHook(EVENT_SYSTEM_SWITCHSTART, EVENT_SYSTEM_SWITCHEND, nullptr, OnWinEvent, 0, 0,
+                                   WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    // Tray icon menus (from any app) and Explorer's pop-ups raise the taskbar over us. Menu events are rare,
+    // so listening to all processes costs nothing.
+    g_hookExplorerUi = SetWinEventHook(EVENT_SYSTEM_MENUSTART, EVENT_SYSTEM_MENUPOPUPEND, nullptr, OnWinEvent,
+                                       0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    StartUia();
+
+    g_lastDpi = Dpi();
+    Paint();
+    Sync(true);
+    return true;
+}
+
+void Destroy() {
+    if (g_hookForeground) { UnhookWinEvent(g_hookForeground); g_hookForeground = nullptr; }
+    if (g_hookLocation) { UnhookWinEvent(g_hookLocation); g_hookLocation = nullptr; }
+    if (g_hookSwitch) { UnhookWinEvent(g_hookSwitch); g_hookSwitch = nullptr; }
+    if (g_hookExplorerUi) { UnhookWinEvent(g_hookExplorerUi); g_hookExplorerUi = nullptr; }
+    g_switching = false;
+    StopUia();
+    if (g_rebar && IsWindow(g_rebar) && g_taskbar && IsWindow(g_taskbar)) {
+        // Let Explorer lay the task buttons out again over the full width (posted, never waited for).
+        RECT r;
+        GetClientRect(g_taskbar, &r);
+        PostMessageW(g_taskbar, WM_SIZE, SIZE_RESTORED, MAKELPARAM(r.right, r.bottom));
+    }
+    g_rebar = nullptr;
+    if (g_tip) { DestroyWindow(g_tip); g_tip = nullptr; }
+    if (g_wnd) { DestroyWindow(g_wnd); g_wnd = nullptr; }
+    g_taskbar = nullptr;
+    g_hover = false;
+    g_syncPosted = false;
+    g_lastRect = {};
+}
+
+bool Alive() { return g_wnd && IsWindow(g_wnd) && g_taskbar && IsWindow(g_taskbar); }
+
+void SetItems(const std::vector<WidgetItem>& items, const std::wstring& tooltip) {
+    g_items = items;
+    if (tooltip != g_tipText) {
+        g_tipText = tooltip;
+        if (g_tip) {
+            TTTOOLINFOW ti{ sizeof(ti) };
+            ti.hwnd = g_notify;
+            ti.uId = (UINT_PTR)g_wnd;
+            ti.lpszText = const_cast<wchar_t*>(g_tipText.c_str());
+            SendMessageW(g_tip, TTM_UPDATETIPTEXTW, 0, (LPARAM)&ti);
+        }
+    }
+    Paint();
+    Sync(false);
+}
+
+void SetLightTheme(bool light) {
+    g_light = light;
+    ApplyTipTheme();
+    Paint();
+    Sync(false);
+}
+
+void SetBackground(bool on) {
+    g_background = on;
+    Paint();
+    Sync(false);
+}
+
+bool Reposition() {
+    if (!Alive()) return false;
+    Sync(false);
+    return true;
+}
+
+}  // namespace widget

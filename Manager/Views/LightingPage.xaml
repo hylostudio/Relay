@@ -1,0 +1,328 @@
+<Page x:Class="Relay.Manager.Views.LightingPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:local="clr-namespace:Relay.Manager.Views"
+      xmlns:controls="clr-namespace:Relay.Manager.Controls"
+      Title="Lighting" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+    <Page.Resources>
+        <local:SymbolConverter x:Key="Symbol" />
+
+        <!-- Effect tile: a selectable Fluent card -->
+        <ControlTemplate x:Key="EffectTile" TargetType="RadioButton">
+            <Border x:Name="Bd" CornerRadius="8" BorderThickness="1" Padding="8,10"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <StackPanel VerticalAlignment="Center">
+                    <ui:SymbolIcon x:Name="Ic" Symbol="{Binding Icon, Converter={StaticResource Symbol}}" FontSize="22" HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock Text="{Binding Name}" Margin="0,6,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               FontSize="12" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                    <Setter TargetName="Ic" Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+    </Page.Resources>
+
+    <StackPanel MaxWidth="1240">
+        <!-- Header -->
+        <Grid x:Name="HeaderRow" Margin="0,8,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="HeaderText">
+                <TextBlock Text="Lighting" Style="{StaticResource PageTitle}" />
+                <TextBlock Text="Effects, colours and per-key lighting for keyboards, mice and more" Style="{StaticResource CardDescription}" FontSize="13" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <ComboBox x:Name="DeviceCombo" Width="300" Margin="0,0,8,0" DisplayMemberPath="Name" SelectionChanged="DeviceCombo_SelectionChanged" />
+                <ui:Button x:Name="RescanButton" Content="Rescan" Icon="{ui:SymbolIcon ArrowSync24}" Click="Rescan_Click" />
+            </StackPanel>
+        </Grid>
+
+        <ui:InfoBar x:Name="EmptyInfo" Severity="Informational" IsClosable="False" IsOpen="False" Margin="0,0,0,8"
+                    Title="No lighting devices found"
+                    Message="Wake your keyboard in 2.4 GHz mode or connect by USB (wired mode), close its own lighting app, then press Rescan. Mice and other brands appear here when OpenRGB is running with its SDK server enabled (see the bottom of this page)." />
+        <ui:InfoBar x:Name="OtherKeyboardsInfo" Severity="Informational" IsClosable="True" IsOpen="False" Margin="0,0,0,8" Title="Keyboard found" />
+        <ui:ProgressRing x:Name="Busy" IsIndeterminate="True" Width="32" Height="32" HorizontalAlignment="Left" Visibility="Collapsed" Margin="4,8" />
+
+        <StackPanel x:Name="Body" Visibility="Collapsed">
+            <!-- Device summary -->
+            <Border Style="{StaticResource Surface}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="52" Height="52" CornerRadius="10" Margin="0,0,16,0" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                        <ui:SymbolIcon x:Name="DeviceIcon" Symbol="Keyboard24" FontSize="26" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="DeviceName" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                            <ui:SymbolIcon x:Name="ConfidenceIcon" Symbol="CheckmarkCircle24" FontSize="14" Margin="0,0,6,0" />
+                            <TextBlock x:Name="ConfidenceText" Style="{StaticResource CardDescription}" FontSize="12" />
+                        </StackPanel>
+                        <TextBlock x:Name="SourceText" Style="{StaticResource CardDescription}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:Button x:Name="ReadButton" Content="Read from device" Icon="{ui:SymbolIcon ArrowDownload24}" Margin="0,0,12,0" Click="Read_Click" />
+                        <StackPanel VerticalAlignment="Center">
+                            <ui:ToggleSwitch x:Name="LiveSwitch" Content="Live" Checked="Live_Changed" Unchecked="Live_Changed" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <ui:InfoBar x:Name="UnverifiedInfo" Severity="Warning" IsClosable="False" IsOpen="False" Margin="0,8,0,0"
+                        Title="Detected, but not verified"
+                        Message="This keyboard did not answer Relay's read-only detection probe, so nothing has been written to it. This usually means the keyboard's own lighting app is running, the keyboard is in wireless mode, or its firmware uses the older write-only eVision commands. Close the MageGee app and press Rescan; if it still is not verified you can enable experimental control below." />
+            <ui:CardControl x:Name="ExperimentalCard" Icon="{ui:SymbolIcon Warning24}" Margin="0,4,0,0" Visibility="Collapsed">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Experimental control" Style="{StaticResource CardTitle}" />
+                        <TextBlock x:Name="ExperimentalDescription" Text="Allow experimental device-specific writes. Close other keyboard utilities before enabling." TextWrapping="Wrap" Style="{StaticResource CardDescription}" MaxWidth="700" HorizontalAlignment="Left" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="ExperimentalSwitch" Checked="Experimental_Changed" Unchecked="Experimental_Changed" />
+            </ui:CardControl>
+
+            <StackPanel x:Name="AulaOptionsPanel" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="AULA keyboard settings" Style="{StaticResource SectionHeader}" />
+                <TextBlock Text="USB recommended. Experimental 2.4 GHz requires opt-in. Read the current settings before applying; close AULA Hub and OpenRGB first." TextWrapping="Wrap" Style="{StaticResource CardDescription}" />
+                <WrapPanel Margin="0,8,0,0">
+                    <StackPanel Margin="0,0,12,8"><TextBlock Text="Side light"/><ComboBox x:Name="AulaSide" Width="140"><ComboBoxItem Content="Off"/><ComboBoxItem Content="Fill"/><ComboBoxItem Content="Breathing"/><ComboBoxItem Content="Static"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,12,8"><TextBlock Text="Knob mode"/><ComboBox x:Name="AulaKnob" Width="140"><ComboBoxItem Content="Media / mute"/><ComboBoxItem Content="Lighting"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,12,8"><TextBlock Text="System"/><ComboBox x:Name="AulaOs" Width="140"><ComboBoxItem Content="Windows"/><ComboBoxItem Content="Android"/><ComboBoxItem Content="Mac"/></ComboBox></StackPanel>
+                    <StackPanel Margin="0,0,12,8"><TextBlock Text="Sleep (minutes)"/><ComboBox x:Name="AulaSleep" Width="140"/></StackPanel>
+                    <CheckBox x:Name="AulaWinLock" Content="Windows key lock" VerticalAlignment="Center" Margin="0,0,12,8"/>
+                </WrapPanel>
+                <WrapPanel><ui:Button Content="Read settings" Click="AulaRead_Click" Margin="0,0,8,0"/><ui:Button x:Name="AulaApplyOptions" Content="Apply settings" Click="AulaApply_Click" IsEnabled="False"/></WrapPanel>
+                <TextBlock x:Name="AulaOptionsStatus" TextWrapping="Wrap" Margin="0,4,0,0" Style="{StaticResource CardDescription}"/>
+            </StackPanel>
+            <!-- Preview + effect | settings -->
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="392" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0">
+                    <Border Style="{StaticResource Surface}" Padding="18">
+                        <StackPanel>
+                            <controls:KeyboardView x:Name="Board" KeyPainted="Board_KeyPainted" />
+                            <ItemsControl x:Name="LedList" Visibility="Collapsed">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <TextBlock x:Name="PreviewHint" Margin="0,10,0,0" Style="{StaticResource CardDescription}"
+                                       Text="Preview of the selected effect." />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="Effect" Style="{StaticResource SectionHeader}" />
+                    <WrapPanel x:Name="EffectList" />
+                    <TextBlock x:Name="EffectDescription" Style="{StaticResource CardDescription}" FontSize="13" Margin="2,4,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2">
+                    <Border x:Name="ColorCard" Style="{StaticResource Surface}">
+                        <StackPanel>
+                            <TextBlock Text="Colour" Style="{StaticResource CardTitle}" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <controls:ColorPicker x:Name="Picker" ColorChanged="Picker_ColorChanged" />
+                            <Grid x:Name="RandomRow" Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Rainbow colours" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="Let the effect cycle through colours" Style="{StaticResource CardDescription}" />
+                                </StackPanel>
+                                <ui:ToggleSwitch x:Name="RandomSwitch" Grid.Column="1" Checked="Control_Changed" Unchecked="Control_Changed" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <ui:CardControl x:Name="BrightnessCard" Icon="{ui:SymbolIcon BrightnessHigh24}" Margin="0,8,0,0">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Text="Brightness" Style="{StaticResource CardTitle}" />
+                                <TextBlock x:Name="BrightnessText" Style="{StaticResource CardDescription}" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <Slider x:Name="BrightnessSlider" Width="150" Minimum="0" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True"
+                                ValueChanged="Slider_Changed" />
+                    </ui:CardControl>
+                    <ui:CardControl x:Name="SpeedCard" Icon="{ui:SymbolIcon Gauge24}" Margin="0,4,0,0">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Text="Speed" Style="{StaticResource CardTitle}" />
+                                <TextBlock x:Name="SpeedText" Style="{StaticResource CardDescription}" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <Slider x:Name="SpeedSlider" Width="150" Minimum="0" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True"
+                                ValueChanged="Slider_Changed" />
+                    </ui:CardControl>
+                    <ui:CardControl x:Name="DirectionCard" Icon="{ui:SymbolIcon ArrowSwap24}" Margin="0,4,0,0">
+                        <ui:CardControl.Header>
+                            <TextBlock Text="Direction" Style="{StaticResource CardTitle}" />
+                        </ui:CardControl.Header>
+                        <ComboBox x:Name="DirectionCombo" Width="150" SelectionChanged="Combo_Changed" />
+                    </ui:CardControl>
+                    <ui:CardControl x:Name="ProfileCard" Icon="{ui:SymbolIcon Layer24}" Margin="0,4,0,0">
+                        <ui:CardControl.Header>
+                            <StackPanel>
+                                <TextBlock Text="On-board profile" Style="{StaticResource CardTitle}" />
+                                <TextBlock Text="The keyboard keeps three lighting profiles" Style="{StaticResource CardDescription}" />
+                            </StackPanel>
+                        </ui:CardControl.Header>
+                        <ComboBox x:Name="ProfileCombo" Width="150" SelectionChanged="Combo_Changed" />
+                    </ui:CardControl>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <ui:Button x:Name="ApplyButton" Content="Apply" Icon="{ui:SymbolIcon Checkmark24}" Appearance="Primary" Margin="0,0,8,0" Click="Apply_Click" />
+                        <ui:Button x:Name="ApplyAllButton" Content="Apply colour to all" Icon="{ui:SymbolIcon CubeMultiple24}" Click="ApplyAll_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="ApplyHint" Style="{StaticResource CardDescription}" Margin="2,8,0,0" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Per-key -->
+            <StackPanel x:Name="PerKeySection">
+                <TextBlock Text="Per-key colours" Style="{StaticResource SectionHeader}" />
+                <Border Style="{StaticResource Surface}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardDescription}" FontSize="13" Margin="0,0,0,10"
+                                   Text="Turn on painting, pick a colour above, then click or drag across keys. Use a preset to start quickly." />
+                        <WrapPanel>
+                            <ui:ToggleSwitch x:Name="PaintSwitch" Content="Paint keys" Margin="0,0,20,8" Checked="Paint_Changed" Unchecked="Paint_Changed" />
+                            <ui:Button Content="Fill all" Icon="{ui:SymbolIcon PaintBucket24}" Margin="0,0,6,8" Click="FillAll_Click" />
+                            <ui:Button Content="Clear" Icon="{ui:SymbolIcon Eraser24}" Margin="0,0,6,8" Click="Clear_Click" />
+                            <ui:Button Content="Gradient" Icon="{ui:SymbolIcon ColorBackground24}" Margin="0,0,6,8" Click="Gradient_Click" />
+                            <ui:Button Content="Rainbow" Icon="{ui:SymbolIcon WeatherSunny24}" Margin="0,0,6,8" Click="Rainbow_Click" />
+                            <ui:Button Content="Gaming (WASD)" Icon="{ui:SymbolIcon Games24}" Margin="0,0,6,8" Click="Wasd_Click" />
+                            <ui:Button Content="Rows" Icon="{ui:SymbolIcon TextAlignJustify24}" Margin="0,0,6,8" Click="Rows_Click" />
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <ui:Button x:Name="SaveKeysButton" Content="Save to keyboard" Icon="{ui:SymbolIcon Save24}" Appearance="Primary" Margin="0,0,8,0" Click="SaveKeys_Click" />
+                            <ui:Button x:Name="PreviewKeysButton" Content="Preview on keyboard" Icon="{ui:SymbolIcon Eye24}" Margin="0,0,8,0" Click="PreviewKeys_Click" />
+                            <ui:Button x:Name="StopPreviewButton" Content="Stop preview" Icon="{ui:SymbolIcon Dismiss24}" Click="StopPreview_Click" Visibility="Collapsed" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Calibration -->
+            <StackPanel x:Name="CalibrationSection">
+                <TextBlock Text="Key positions" Style="{StaticResource SectionHeader}" />
+                <ui:CardExpander x:Name="CalibrationCard" Icon="{ui:SymbolIcon KeyboardLayoutResize24}">
+                    <ui:CardExpander.Header>
+                        <StackPanel>
+                            <TextBlock Text="Match LEDs to keys" Style="{StaticResource CardTitle}" />
+                            <TextBlock x:Name="CalibrationSummary" Style="{StaticResource CardDescription}" />
+                        </StackPanel>
+                    </ui:CardExpander.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardDescription}" FontSize="13" Margin="0,0,0,10"
+                                   Text="The maker does not publish which LED belongs to which key. Relay lights one LED at a time (temporarily, nothing is saved to the keyboard); click the key that lit up on the picture, or press Skip when no key lit. Your answers make per-key colours land on the right keys." />
+                        <TextBlock x:Name="CalibrationStatus" FontWeight="SemiBold" Margin="0,0,0,10" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <WrapPanel>
+                            <ui:Button x:Name="CalStart" Content="Start" Icon="{ui:SymbolIcon Play24}" Appearance="Primary" Margin="0,0,8,8" Click="CalStart_Click" />
+                            <ui:Button x:Name="CalBack" Content="Back" Icon="{ui:SymbolIcon ArrowLeft24}" Margin="0,0,8,8" Click="CalBack_Click" IsEnabled="False" />
+                            <ui:Button x:Name="CalSkip" Content="Skip (nothing lit)" Icon="{ui:SymbolIcon ArrowRight24}" Margin="0,0,8,8" Click="CalSkip_Click" IsEnabled="False" />
+                            <ui:Button x:Name="CalFinish" Content="Finish" Icon="{ui:SymbolIcon Checkmark24}" Margin="0,0,8,8" Click="CalFinish_Click" IsEnabled="False" />
+                            <ui:Button x:Name="CalReset" Content="Reset to default" Icon="{ui:SymbolIcon ArrowReset24}" Margin="0,0,8,8" Click="CalReset_Click" />
+                        </WrapPanel>
+                    </StackPanel>
+                </ui:CardExpander>
+            </StackPanel>
+
+            <!-- Scenes -->
+            <TextBlock Text="Scenes" Style="{StaticResource SectionHeader}" />
+            <ui:CardControl Icon="{ui:SymbolIcon DesignIdeas24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Lighting scenes" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="Save what every device shows now and switch back with one click (like OpenRGB profiles)" Style="{StaticResource CardDescription}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox x:Name="SceneCombo" Width="170" Margin="0,0,6,0" IsEditable="True" />
+                    <ui:Button Content="Apply" Margin="0,0,6,0" Click="SceneApply_Click" />
+                    <ui:Button Content="Save" Icon="{ui:SymbolIcon Save24}" Margin="0,0,6,0" Click="SceneSave_Click" />
+                    <ui:Button Icon="{ui:SymbolIcon Delete24}" ToolTip="Delete scene" Click="SceneDelete_Click" />
+                </StackPanel>
+            </ui:CardControl>
+            <ui:CardControl Icon="{ui:SymbolIcon ArrowRepeatAll24}" Margin="0,4,0,0">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <TextBlock Text="Restore lighting when Relay starts" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="Re-applies the last lighting of each device (helpful for OpenRGB devices that forget their colours)" Style="{StaticResource CardDescription}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:ToggleSwitch x:Name="RestoreSwitch" Checked="Restore_Changed" Unchecked="Restore_Changed" />
+            </ui:CardControl>
+
+            <!-- Diagnostics -->
+            <TextBlock Text="Diagnostics" Style="{StaticResource SectionHeader}" />
+            <ui:CardExpander Icon="{ui:SymbolIcon DocumentSearch24}">
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <TextBlock Text="Detection details" Style="{StaticResource CardTitle}" />
+                        <TextBlock Text="Endpoint, report sizes and the probe exchange; copy this when reporting a problem" Style="{StaticResource CardDescription}" />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+                <StackPanel>
+                    <TextBox x:Name="DiagnosticsText" Style="{StaticResource SelectableText}" FontFamily="Cascadia Mono, Consolas" FontSize="12" />
+                    <ui:Button Content="Copy" Icon="{ui:SymbolIcon Copy24}" Margin="0,10,0,0" Click="CopyDiagnostics_Click" />
+                </StackPanel>
+            </ui:CardExpander>
+        </StackPanel>
+
+        <!-- OpenRGB bridge (always visible) -->
+        <TextBlock Text="OpenRGB" Style="{StaticResource SectionHeader}" />
+        <ui:CardExpander Icon="{ui:SymbolIcon PlugConnectedSettings24}">
+            <ui:CardExpander.Header>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Use OpenRGB for mice, headsets and other brands" Style="{StaticResource CardTitle}" />
+                        <TextBlock x:Name="OpenRgbStatus" Style="{StaticResource CardDescription}" />
+                    </StackPanel>
+                    <ui:ToggleSwitch x:Name="OpenRgbSwitch" Grid.Column="1" Margin="12,0,0,0" Checked="OpenRgb_Changed" Unchecked="OpenRgb_Changed" />
+                </Grid>
+            </ui:CardExpander.Header>
+            <StackPanel>
+                <TextBlock Style="{StaticResource CardDescription}" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"
+                           Text="OpenRGB supports hundreds of mice, headsets, mousemats and RGB devices. Start OpenRGB, open the SDK Server tab and press Start Server (or run it with --server). Relay then lists those devices here and controls them through OpenRGB." />
+                <StackPanel Orientation="Horizontal">
+                    <ui:TextBox x:Name="OpenRgbHost" Width="180" PlaceholderText="Host" Margin="0,0,8,0" />
+                    <ui:TextBox x:Name="OpenRgbPort" Width="90" PlaceholderText="Port" Margin="0,0,8,0" />
+                    <ui:Button Content="Connect" Icon="{ui:SymbolIcon PlugConnected24}" Click="OpenRgbConnect_Click" />
+                </StackPanel>
+            </StackPanel>
+        </ui:CardExpander>
+    </StackPanel>
+</Page>

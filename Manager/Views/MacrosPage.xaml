@@ -1,0 +1,124 @@
+<Page x:Class="Relay.Manager.Views.MacrosPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Macros" Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+    <StackPanel MaxWidth="1000">
+        <TextBlock Text="Macros" Style="{StaticResource PageTitle}" Margin="0,8,0,4" />
+        <TextBlock Text="Key combinations, text, clicks and pauses on a shortcut or on your mouse's side buttons. They work with any keyboard and mouse while Relay runs in the tray."
+                   Style="{StaticResource CardDescription}" FontSize="13" TextWrapping="Wrap" />
+        <ui:InfoBar Title="Games" Severity="Informational" IsOpen="True" IsClosable="True" Margin="0,12,0,0"
+                    Message="Some online games forbid macros and repeat-clicking. Use them where that is allowed." />
+
+        <ui:CardControl Icon="{ui:SymbolIcon Keyboard24}" Margin="0,12,0,0">
+            <ui:CardControl.Header>
+                <StackPanel>
+                    <TextBlock Text="Macros" Style="{StaticResource CardTitle}" />
+                    <TextBlock x:Name="RunningText" Text="Turn all macros on or off at once" Style="{StaticResource CardDescription}" />
+                </StackPanel>
+            </ui:CardControl.Header>
+            <StackPanel Orientation="Horizontal">
+                <ui:Button x:Name="StopAllButton" Content="Stop running" Icon="{ui:SymbolIcon Stop24}" Margin="0,0,12,0" Click="StopAll_Click" />
+                <ui:ToggleSwitch x:Name="EnabledSwitch" Checked="Enabled_Changed" Unchecked="Enabled_Changed" />
+            </StackPanel>
+        </ui:CardControl>
+
+        <Grid Margin="0,24,0,8">
+            <TextBlock Text="Your macros" Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center" />
+            <ui:Button Content="New macro" Appearance="Primary" Icon="{ui:SymbolIcon Add24}" HorizontalAlignment="Right" Click="New_Click" />
+        </Grid>
+        <StackPanel x:Name="MacroList" />
+        <TextBlock x:Name="EmptyText" Style="{StaticResource CardDescription}" Margin="2,4,0,0" TextWrapping="Wrap"
+                   Text="No macros yet. Ideas: Forward button = Ctrl+C, Back button = Ctrl+V, F9 types your e-mail address, a key that clicks repeatedly while you hold it." />
+
+        <!-- Editor -->
+        <Border x:Name="EditorPanel" Style="{StaticResource Surface}" Margin="0,16,0,0" Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="EditorTitle" Text="New macro" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+
+                <TextBlock Text="Name" Margin="0,14,0,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <ui:TextBox x:Name="NameBox" PlaceholderText="Copy on the side button" />
+
+                <TextBlock Text="Start it with" Margin="0,14,0,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="HotkeyRadio" Content="A keyboard shortcut" GroupName="trigger" Margin="0,0,16,0" Checked="TriggerKind_Changed" />
+                    <RadioButton x:Name="MouseRadio" Content="A mouse button" GroupName="trigger" Checked="TriggerKind_Changed" />
+                </StackPanel>
+                <StackPanel x:Name="HotkeyPanel" Orientation="Horizontal" Margin="0,8,0,0">
+                    <TextBox x:Name="HotkeyBox" Width="260" IsReadOnly="True" IsReadOnlyCaretVisible="False" PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                             ToolTip="Click here, then press the keys (for example Ctrl + Alt + C, or F9)" />
+                    <TextBlock Text="Click the box, then press the keys" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                </StackPanel>
+                <StackPanel x:Name="MousePanel" Orientation="Horizontal" Margin="0,8,0,0">
+                    <ComboBox x:Name="MouseButtonBox" Width="200">
+                        <ComboBoxItem Content="Back (side button)" />
+                        <ComboBoxItem Content="Forward (side button)" />
+                        <ComboBoxItem Content="Wheel click" />
+                    </ComboBox>
+                    <TextBlock Text="while holding" Margin="12,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <CheckBox x:Name="MouseCtrl" Content="Ctrl" Margin="0,0,8,0" />
+                    <CheckBox x:Name="MouseAlt" Content="Alt" Margin="0,0,8,0" />
+                    <CheckBox x:Name="MouseShift" Content="Shift" />
+                </StackPanel>
+                <CheckBox x:Name="BlockCheck" Content="Don't pass the shortcut or button on to the app (recommended)" Margin="0,8,0,0" />
+
+                <TextBlock Text="Repeat" Margin="0,14,0,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal">
+                    <ComboBox x:Name="RepeatBox" Width="220" SelectionChanged="Repeat_Changed">
+                        <ComboBoxItem Content="Once" />
+                        <ComboBoxItem Content="A number of times" />
+                        <ComboBoxItem Content="While I hold it" />
+                        <ComboBoxItem Content="Until I press it again" />
+                    </ComboBox>
+                    <ui:NumberBox x:Name="CountBox" Width="120" Margin="8,0,0,0" Minimum="1" Maximum="1000" Value="2" SmallChange="1" ClearButtonEnabled="False" />
+                    <TextBlock Text="pause between" Margin="12,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <ui:NumberBox x:Name="RepeatDelayBox" Width="130" Minimum="0" Maximum="60000" Value="30" SmallChange="10" ClearButtonEnabled="False" />
+                    <TextBlock Text="ms" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <Grid Margin="0,18,0,4">
+                    <TextBlock Text="Steps" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <CheckBox x:Name="RecordDelaysCheck" Content="Keep the pauses" IsChecked="True" Margin="0,0,10,0" />
+                        <ui:Button x:Name="RecordButton" Content="Record keys" Icon="{ui:SymbolIcon Record24}" Click="Record_Click" />
+                    </StackPanel>
+                </Grid>
+                <ListBox x:Name="StepList" MinHeight="80" MaxHeight="260" Margin="0,4,0,0" DisplayMemberPath="Text" />
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ArrowUp24}" ToolTip="Move up" Click="Up_Click" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon ArrowDown24}" ToolTip="Move down" Click="Down_Click" />
+                    <ui:Button Appearance="Transparent" Icon="{ui:SymbolIcon Delete24}" ToolTip="Remove the step" Click="RemoveStep_Click" />
+                    <ui:Button Appearance="Transparent" Content="Clear" Click="ClearSteps_Click" />
+                </StackPanel>
+
+                <TextBlock Text="Add a step" Margin="0,12,0,4" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <WrapPanel>
+                    <ComboBox x:Name="StepKindBox" Width="190" Margin="0,0,8,8" SelectionChanged="StepKind_Changed">
+                        <ComboBoxItem Content="Press keys" />
+                        <ComboBoxItem Content="Type text" />
+                        <ComboBoxItem Content="Wait" />
+                        <ComboBoxItem Content="Mouse click" />
+                        <ComboBoxItem Content="Hold mouse button" />
+                        <ComboBoxItem Content="Release mouse button" />
+                        <ComboBoxItem Content="Scroll" />
+                        <ComboBoxItem Content="Media key" />
+                        <ComboBoxItem Content="Open an app or website" />
+                    </ComboBox>
+                    <TextBox x:Name="StepKeyBox" Width="240" Margin="0,0,8,8" IsReadOnly="True" IsReadOnlyCaretVisible="False" PreviewKeyDown="StepKeyBox_PreviewKeyDown"
+                             ToolTip="Click here, then press the keys" />
+                    <ui:TextBox x:Name="StepTextBox" Width="320" Margin="0,0,8,8" AcceptsReturn="True" PlaceholderText="Text to type, or a path / URL to open" />
+                    <ui:NumberBox x:Name="StepNumberBox" Width="140" Margin="0,0,8,8" Value="100" SmallChange="10" ClearButtonEnabled="False" />
+                    <ComboBox x:Name="StepChoiceBox" Width="190" Margin="0,0,8,8" />
+                    <ui:Button Content="Add" Icon="{ui:SymbolIcon Add24}" Margin="0,0,8,8" Click="AddStep_Click" />
+                </WrapPanel>
+
+                <WrapPanel Margin="0,16,0,0">
+                    <ui:Button Content="Save" Appearance="Primary" Icon="{ui:SymbolIcon Save24}" Margin="0,0,8,0" Click="Save_Click" />
+                    <ui:Button Content="Try it in 3 s" Icon="{ui:SymbolIcon Play24}" Margin="0,0,8,0" Click="Test_Click"
+                               ToolTip="Runs the steps after three seconds, so you can click into the app you want to try it in" />
+                    <ui:Button Content="Cancel" Appearance="Transparent" Click="Cancel_Click" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</Page>
