@@ -26,6 +26,7 @@ struct WidgetItem {
 namespace widget {
 DWORD Setting(const wchar_t* name, DWORD fallback);
 void ReloadStyle();
+void SetOutput(int level);
 // Creates the widget on the primary taskbar. Clicks are reported by posting `clickMsg` to `notifyWnd`.
 bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme);
 void Destroy();

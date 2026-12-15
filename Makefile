@@ -1,27 +1,27 @@
-# Builds Relay.Tray.exe with MinGW-w64 (MSYS2 MINGW64/UCRT64 shell, or any mingw g++ on PATH).
+# Builds build/Relay.Native.dll with MinGW-w64 (MSYS2 MINGW64/UCRT64 shell, or any mingw g++ on PATH).
 CXX      ?= g++
 WINDRES  ?= windres
 CXXFLAGS ?= -std=c++17 -Os -Wall -Wno-missing-field-initializers -ffunction-sections -fdata-sections \
             -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
-LDFLAGS  ?= -municode -mwindows -static -s -Wl,--gc-sections
+LDFLAGS  ?= -shared -static -s -Wl,--gc-sections
 LIBS     := -ladvapi32 -lhid -lsetupapi -lcfgmgr32 -lole32 -loleaut32 -lcomctl32 -ldwmapi -lgdi32 -lruntimeobject -lws2_32
 
 SRC := $(wildcard src/*.cpp) $(wildcard src/drivers/*.cpp)
 OBJ := $(patsubst src/%.cpp,build/%.o,$(SRC)) build/app_res.o
 
-Relay.Tray.exe: $(OBJ)
+build/Relay.Native.dll: $(OBJ)
 	$(CXX) $(LDFLAGS) $^ -o $@ $(LIBS)
 
 build/%.o: src/%.cpp $(wildcard src/*.h src/drivers/*.h)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -municode -c $< -o $@
 
-build/app_res.o: res/app.rc res/app.manifest res/app.ico
+build/app_res.o: res/app.rc
 	@mkdir -p build
 	$(WINDRES) -i $< -o $@ --include-dir res
 
 clean:
-	rm -rf build Relay.Tray.exe
+	rm -rf build
 
 test:
 	@mkdir -p build

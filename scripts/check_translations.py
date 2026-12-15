@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks Manager/Localization/*.json: valid JSON, every key is an English text used in the UI, the
+"""Checks Desktop/Localization/*.json: valid JSON, every key is an English text used in the UI, the
 placeholders ({0}, {1:0.#}) match, and reports how much of the UI each language covers."""
 import glob
 import json
@@ -12,7 +12,7 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Manager")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Desktop")
 
 
 def english_texts():

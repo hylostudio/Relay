@@ -1,3 +1,12 @@
+# Relay 1.5.0
+
+- **Taskbar** — App volumes stays visible when battery levels are off. Its speaker icon follows volume and mute changes, with a separate hover highlight.
+- **Battery hub** — Try Battery above icon, hide fully charged devices and adjust the widget background here.
+- **Devices** — Filter by Low battery or Charging. Find Macros in the settings for keyboards and supported mice.
+- **Appearance** — One window material applies to Relay, Quick panel and Battery history. Updated the sidebar selection indicator and the accent colour icon.
+- **Experimental** — Expand the Now playing card to choose its position, width and playback controls.
+- **Startup** — Relay.exe now includes the device monitor. One switch controls startup at sign-in.
+
 # Relay 1.4.1
 
 - **Navigation** — The menu button expands and collapses the sidebar. Top navigation uses the full window width.

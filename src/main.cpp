@@ -28,24 +28,25 @@ constexpr UINT WM_TRAY = WM_APP + 1;
 constexpr UINT WM_RESULTS = WM_APP + 2;
 constexpr UINT WM_WIDGET_CLICK = WM_APP + 3;
 constexpr UINT WM_REFRESH_REQUEST = WM_APP + 4;
-constexpr UINT WM_SETTINGS_CHANGED = WM_APP + 5;  // posted by the manager after it edits HKCU\Software\Relay
+constexpr UINT WM_SETTINGS_CHANGED = WM_APP + 5;  // posted by the desktop UI after it edits HKCU\Software\Relay
 constexpr UINT_PTR TIMER_DEBOUNCE = 1;
 constexpr UINT_PTR TIMER_WIDGET = 2;
 constexpr DWORD POLL_INTERVAL_MS = 60 * 1000;
 constexpr DWORD SLEEP_POLL_INTERVAL_MS = 20 * 1000;  // while a device sleeps: notice its return sooner
 constexpr int LOW_BATTERY = 15;
-constexpr UINT PLACEHOLDER_ID = 1;
 constexpr UINT MIXER_ID = 2;
 bool mixerAdded = false;
 DWORD mixerLocation = 1;
+int outputLevel = -2; // -2 unavailable, -1 muted
+bool showTrayMixer = false;
 
 enum MenuId : UINT {
-    ID_OPEN_MANAGER = 99, ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_MODE_WIDGET, ID_MODE_TRAY,
+    ID_OPEN_MANAGER = 99, ID_REFRESH = 100, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_MODE_WIDGET, ID_MODE_TRAY,
     ID_QUICK_PANEL, ID_CLEAN_TEMP, ID_CLEAN_MEMORY, ID_MIXER,
     ID_DEVICE_FIRST = 1000
 };
 
-// Named events the manager (Relay.exe) listens on; the monitor never waits for an answer.
+// Named events the desktop UI listens on; the monitor never waits for an answer.
 const wchar_t* kManagerShowEvent = L"Local\\RelayManagerShow";
 const wchar_t* kManagerFlyoutEvent = L"Local\\RelayManagerFlyout";          // toggles the quick panel
 const wchar_t* kManagerFlyoutShowEvent = L"Local\\RelayManagerFlyoutShow";  // opens it (double click)
@@ -53,8 +54,6 @@ const wchar_t* kManagerCleanTempEvent = L"Local\\RelayManagerCleanTemp";
 const wchar_t* kManagerCleanMemoryEvent = L"Local\\RelayManagerCleanMemory";
 
 const wchar_t* kAppName = L"Relay";
-const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const wchar_t* kRunValue = L"Relay";
 
 const wchar_t* kSettingsKey = L"Software\\Relay";
 
@@ -105,8 +104,6 @@ struct TrayEntry {
     HICON icon = nullptr;
 };
 std::map<std::wstring, TrayEntry> g_entries;
-bool g_placeholder = false;
-HICON g_placeholderIcon = nullptr;
 
 // ---- helpers ----------------------------------------------------------------------------------
 
@@ -134,17 +131,11 @@ void ApplyMenuTheme(bool light) {
     if (flush) flush();
 }
 
-std::wstring ExePath() {
-    wchar_t p[MAX_PATH];
-    GetModuleFileNameW(nullptr, p, MAX_PATH);
-    return p;
-}
-
 // Devices the user chose to hide (by key), stored as a REG_MULTI_SZ.
 std::set<std::wstring> g_hidden;
 
 std::set<std::wstring> g_forgotten;
-bool g_showOffline, g_dimSleeping, g_trayGlyph;
+bool g_showOffline, g_dimSleeping, g_trayGlyph, g_hideFull;
 
 void LoadKeys(const wchar_t* name, std::set<std::wstring>& keys) {
     keys.clear();
@@ -161,6 +152,7 @@ void LoadDisplayOptions() {
     LoadKeys(L"HiddenDevices", g_hidden);
     LoadKeys(L"Forgotten", g_forgotten);
     g_showOffline = widget::Setting(L"ShowDisconnected", 0) != 0;
+    g_hideFull = widget::Setting(L"HideFull", 0) != 0;
     g_dimSleeping = widget::Setting(L"DimSleeping", 1) != 0;
     g_trayGlyph = widget::Setting(L"TrayGlyph", 0) != 0;
     mixerLocation = widget::Setting(L"WidgetMixer", 1);
@@ -188,7 +180,9 @@ void SaveHidden() {
 bool IsHidden(const std::wstring& key) { return g_hidden.count(key) != 0; }
 
 bool IsEntryHidden(const TrayEntry& e) {
-    return g_forgotten.count(e.st.key) || IsHidden(e.st.key) || (g_hideLastKnown && (e.st.asleep || (e.st.percent < 0 && e.lastPct >= 0)));
+    if (g_forgotten.count(e.st.key) || IsHidden(e.st.key)) return true;
+    if (g_hideFull && e.st.connected && e.st.percent == 100) return true;
+    return (g_hideLastKnown && (e.st.asleep || (e.st.percent < 0 && e.lastPct >= 0)));
 }
 
 // The last battery level seen per device survives a restart: a mouse that is asleep when Relay starts
@@ -228,25 +222,6 @@ DWORD LoadPollMs() {
     return std::clamp<DWORD>(v, 15, 600) * 1000;
 }
 void SaveWidgetBackground(bool on) { SaveBoolSetting(L"WidgetBackground", on); }
-
-bool AutostartEnabled() {
-    wchar_t buf[MAX_PATH * 2];
-    DWORD sz = sizeof(buf);
-    if (RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ, nullptr, buf, &sz) != ERROR_SUCCESS) return false;
-    return _wcsicmp(buf, (L"\"" + ExePath() + L"\"").c_str()) == 0;
-}
-
-void SetAutostart(bool on) {
-    HKEY k;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_SET_VALUE, &k) != ERROR_SUCCESS) return;
-    if (on) {
-        std::wstring v = L"\"" + ExePath() + L"\"";
-        RegSetValueExW(k, kRunValue, 0, REG_SZ, (const BYTE*)v.c_str(), (DWORD)((v.size() + 1) * sizeof(wchar_t)));
-    } else {
-        RegDeleteValueW(k, kRunValue);
-    }
-    RegCloseKey(k);
-}
 
 // ---- icon rendering ---------------------------------------------------------------------------
 // Draws the percentage as large digits with a small level bar underneath. GDI text is rendered
@@ -503,38 +478,12 @@ void WriteSnapshot(const std::vector<HidDeviceInfo>& hidDevices) {
     else DeleteFileW(temp.c_str());
 }
 
-bool LaunchManager(const wchar_t* args = nullptr, bool quiet = false) {
-    std::wstring exe = ExePath();
-    size_t slash = exe.find_last_of(L"\\/");
-    std::wstring directory = slash == std::wstring::npos ? L"." : exe.substr(0, slash);
-    std::wstring manager = directory + L"\\Relay.exe";
-    if (GetFileAttributesW(manager.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        if (!quiet)
-            MessageBoxW(g_hwnd, L"Relay was not found. Rebuild or reinstall the app so Relay.exe is next to Relay.Tray.exe.",
-                        L"Relay", MB_OK | MB_ICONINFORMATION);
-        return false;
-    }
-    AllowSetForegroundWindow(ASFW_ANY);
-    HINSTANCE result = ShellExecuteW(nullptr, L"open", manager.c_str(), args, directory.c_str(), SW_SHOWNORMAL);
-    return (INT_PTR)result > 32;
-}
-
-// Wakes the running manager through one of its named events (no waiting, no window messages).
 bool SignalManager(const wchar_t* eventName) {
     HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, eventName);
     if (!e) return false;
-    AllowSetForegroundWindow(ASFW_ANY);  // the user just clicked us: let the manager bring its panel to the front
     BOOL ok = SetEvent(e);
     CloseHandle(e);
     return ok != FALSE;
-}
-
-void OpenManager() {
-    if (!SignalManager(kManagerShowEvent)) LaunchManager();
-}
-
-void ManagerAction(const wchar_t* eventName, const wchar_t* arg) {
-    if (!SignalManager(eventName)) LaunchManager(arg);
 }
 
 void TrayCall(DWORD msg, UINT uid, HICON icon, const std::wstring& tip) {
@@ -560,19 +509,16 @@ void TrayDelete(UINT uid) {
 }
 
 void UpdateMixerTray(bool refresh = false) {
-    bool want = mixerLocation == 2 || (mixerLocation == 1 && !g_useWidget);
+    bool want = showTrayMixer;
     if (!want && mixerAdded) { TrayDelete(MIXER_ID); mixerAdded = false; }
     if (!want || (mixerAdded && !refresh)) return;
-    auto icon = RenderIcon(L"\xE9E9", -1, Foreground(), Foreground(), false, true);
+    auto icon = RenderIcon(std::wstring(1, widget::VolumeGlyph(outputLevel)), -1, Foreground(), Foreground(), false, true);
     if (!icon) return;
-    TrayCall(mixerAdded ? NIM_MODIFY : NIM_ADD, MIXER_ID, icon, L"Relay · App volumes");
+    std::wstring tip = L"Relay · App volumes · ";
+    tip += outputLevel == -2 ? L"No output" : outputLevel == -1 ? L"Muted" : std::to_wstring(outputLevel) + L"%";
+    TrayCall(mixerAdded ? NIM_MODIFY : NIM_ADD, MIXER_ID, icon, tip);
     DestroyIcon(icon);
     mixerAdded = true;
-}
-
-void UpdatePlaceholder() {
-    // Empty battery state belongs to the taskbar widget, never a notification-area icon.
-    if (g_placeholder) { TrayDelete(PLACEHOLDER_ID); g_placeholder = false; }
 }
 
 void ApplyEntry(TrayEntry& e) {
@@ -702,7 +648,6 @@ void OnResults(std::vector<DeviceStatus>& results) {
             ++it;
         }
     }
-    UpdatePlaceholder();
     UpdateWidget();
     UpdateSleepWatch();
     WriteSnapshot(g_lastHid);
@@ -711,31 +656,33 @@ void OnResults(std::vector<DeviceStatus>& results) {
 // Makes the actual display match the chosen mode; falls back to tray icons if the taskbar
 // widget cannot be created (e.g. Explorer not ready yet). Called once a second.
 void Reconcile() {
-    bool want = g_wantWidget && !g_safeMode;
+    auto requested = widget::LayoutFor(g_wantWidget, mixerLocation, !g_safeMode);
+    bool want = requested.batteries || requested.mixer;
     ULONGLONG now = GetTickCount64();
     bool alive = want && widget::Alive();
     if (want && !alive && now >= g_widgetNotBefore) alive = widget::Create(g_inst, g_hwnd, WM_WIDGET_CLICK, g_lightTaskbar);
-    if (!want) widget::Destroy();
+    if (!want && widget::Alive()) widget::Destroy();
     // Right after Explorer restarts we wait a few seconds before drawing on the new taskbar; keep
     // the widget mode meanwhile instead of flashing tray icons in and out.
     bool pending = want && !alive && now < g_widgetNotBefore;
-    bool use = alive || pending;
+    const auto layout = widget::LayoutFor(g_wantWidget, mixerLocation, alive || pending);
+    showTrayMixer = layout.trayMixer;
+    bool use = layout.batteries;
     bool changed = use != g_useWidget;
     g_useWidget = use;
     UpdateMixerTray();
     if (changed) {
         for (auto& [k, e] : g_entries) ApplyEntry(e);
-        UpdatePlaceholder();
         UpdateWidget();
-    } else if (g_useWidget) {
-        widget::Reposition();
     }
+    if (alive) widget::Reposition();
 }
 
 void SetMode(bool useWidget) {
     g_wantWidget = useWidget;
     if (useWidget) { g_safeMode = false; g_widgetNotBefore = 0; }
     SaveWidgetMode(useWidget);
+    widget::ReloadStyle();
     Reconcile();
 }
 
@@ -749,24 +696,15 @@ void SetHideLastKnown(bool on) {
     g_hideLastKnown = on;
     SaveHideLastKnown(on);
     for (auto& [k, e] : g_entries) ApplyEntry(e);
-    UpdatePlaceholder();
     UpdateWidget();
 }
 
 void ReAddAll() {
-    g_placeholder = false;
     for (auto& [k, e] : g_entries) { e.added = false; ApplyEntry(e); }
-    UpdatePlaceholder();
 }
 
 void RedrawAll() {
-    if (g_placeholderIcon) {
-        DestroyIcon(g_placeholderIcon);
-        g_placeholderIcon = nullptr;
-        if (g_placeholder) { TrayDelete(PLACEHOLDER_ID); g_placeholder = false; }
-    }
     for (auto& [k, e] : g_entries) { e.iconSig.clear(); ApplyEntry(e); }
-    UpdatePlaceholder();
 }
 
 // ---- menu -------------------------------------------------------------------------------------
@@ -851,8 +789,7 @@ wchar_t KindGlyph(DeviceKind k, bool bluetooth) {
 static ULONGLONG g_ignoreTraySelectUntil = 0;
 
 void OpenQuickPanel(bool show = false) {
-    if (SignalManager(show ? kManagerFlyoutShowEvent : kManagerFlyoutEvent)) return;
-    if (!LaunchManager(L"--flyout", true)) ShowMenu();
+    SignalManager(show ? kManagerFlyoutShowEvent : kManagerFlyoutEvent);
 }
 
 void ShowMenu() {
@@ -893,8 +830,7 @@ void ShowMenu() {
     AddItem(m, MF_STRING, ID_CLEAN_MEMORY, L"Free up memory", 0xE9D9);
     AddItem(m, MF_STRING, ID_REFRESH, L"Refresh devices", 0xE72C);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AddItem(m, MF_STRING | (AutostartEnabled() ? MF_CHECKED : 0), ID_AUTOSTART, L"Start with Windows");
-    AddItem(m, MF_STRING, ID_EXIT, L"Exit battery monitor", 0xE7E8);
+    AddItem(m, MF_STRING, ID_EXIT, L"Exit Relay", 0xE7E8);
 
     POINT pt;
     GetCursorPos(&pt);
@@ -905,18 +841,17 @@ void ShowMenu() {
     for (HBITMAP b : g_menuBitmaps) DeleteObject(b);
     g_menuBitmaps.clear();
     switch (cmd) {
-        case ID_OPEN_MANAGER: OpenManager(); break;
+        case ID_OPEN_MANAGER: SignalManager(kManagerShowEvent); break;
         case ID_QUICK_PANEL: OpenQuickPanel(); break;
-        case ID_MIXER: ManagerAction(L"Local\\RelayManagerMixer", L"--mixer"); break;
-        case ID_CLEAN_TEMP: ManagerAction(kManagerCleanTempEvent, L"--clean-temp"); break;
-        case ID_CLEAN_MEMORY: ManagerAction(kManagerCleanMemoryEvent, L"--clean-memory"); break;
+        case ID_MIXER: SignalManager(L"Local\\RelayManagerMixer"); break;
+        case ID_CLEAN_TEMP: SignalManager(kManagerCleanTempEvent); break;
+        case ID_CLEAN_MEMORY: SignalManager(kManagerCleanMemoryEvent); break;
         case ID_REFRESH: SetEvent(g_refreshEvt); break;
-        case ID_AUTOSTART: SetAutostart(!AutostartEnabled()); break;
         case ID_HIDE_LAST_KNOWN: SetHideLastKnown(!g_hideLastKnown); break;
         case ID_WIDGET_BACKGROUND: SetWidgetBackground(!g_widgetBackground); break;
         case ID_MODE_WIDGET: SetMode(true); break;
         case ID_MODE_TRAY: SetMode(false); break;
-        case ID_EXIT: DestroyWindow(g_hwnd); break;
+        case ID_EXIT: SignalManager(L"Local\\RelayExit"); break;
         default:
             if (cmd >= ID_DEVICE_FIRST && cmd < ID_DEVICE_FIRST + keys.size()) {
                 const std::wstring& key = keys[cmd - ID_DEVICE_FIRST];
@@ -924,7 +859,6 @@ void ShowMenu() {
                 SaveHidden();
                 auto it = g_entries.find(key);
                 if (it != g_entries.end()) ApplyEntry(it->second);
-                UpdatePlaceholder();
                 UpdateWidget();
             }
     }
@@ -1013,7 +947,7 @@ void ReloadSettings() {
     g_wantWidget = LoadWidgetMode();
     g_hideLastKnown = LoadHideLastKnown();
     g_widgetBackground = LoadWidgetBackground();
-    g_safeMode = false;  // an explicit choice in the manager overrides the session fallback
+    g_safeMode = false;  // an explicit choice in the desktop UI overrides the session fallback
     LoadDisplayOptions();
     for (auto& [key, entry] : g_entries) {
         entry.alias = ReadAlias(key);
@@ -1026,7 +960,6 @@ void ReloadSettings() {
     widget::SetBackground(g_widgetBackground);
     Reconcile();
     for (auto& [k, e] : g_entries) ApplyEntry(e);
-    UpdatePlaceholder();
     UpdateWidget();
     UpdateSleepWatch();
 }
@@ -1042,7 +975,7 @@ void OnExplorerRestarted() {
                              g_explorerRestarts.end());
     // Three restarts in five minutes: something on this PC keeps taking Explorer down. Stay off the
     // taskbar for the rest of this session so Relay can never be part of a crash loop.
-    if (g_wantWidget && g_explorerRestarts.size() >= 3) g_safeMode = true;
+    if ((g_wantWidget || mixerLocation == 1) && g_explorerRestarts.size() >= 3) g_safeMode = true;
     g_useWidget = false;
     ReAddAll();
     Reconcile();
@@ -1087,14 +1020,23 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             delete v;
             return 0;
         }
+        case WM_APP + 6: {
+            int level = std::clamp(int(wp), -2, 100);
+            if (level != outputLevel) {
+                outputLevel = level;
+                widget::SetOutput(level);
+                if (mixerAdded) UpdateMixerTray(true);
+            }
+            return 0;
+        }
         case WM_SETTINGS_CHANGED:
             ReloadSettings();
             return 0;
         case WM_TRAY:
             if (HIWORD(lp) == MIXER_ID) {
-                if (LOWORD(lp) == WM_CONTEXTMENU) ManagerAction(L"Local\\RelayManagerAudioMenu", L"--audio-menu");
+                if (LOWORD(lp) == WM_CONTEXTMENU) SignalManager(L"Local\\RelayManagerAudioMenu");
                 else if (LOWORD(lp) == NIN_SELECT || LOWORD(lp) == NIN_KEYSELECT)
-                    ManagerAction(L"Local\\RelayManagerMixer", L"--mixer");
+                    SignalManager(L"Local\\RelayManagerMixer");
                 return 0;
             }
             switch (LOWORD(lp)) {
@@ -1106,19 +1048,19 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
                 case WM_LBUTTONDBLCLK:  // a double click opens Relay itself
                     g_ignoreTraySelectUntil = GetTickCount64() + 600;
-                    OpenManager();
+                    SignalManager(kManagerShowEvent);
                     break;
             }
             return 0;
         case WM_WIDGET_CLICK:
             if (wp == widget::Menu) ShowMenu();
-            else if (wp == widget::MuteMic) ManagerAction(L"Local\\RelayManagerMuteMic", L"--mute-mic");
-            else if (wp == widget::MuteOutput) ManagerAction(L"Local\\RelayManagerMuteOutput", L"--mute-output");
-            else if (wp == widget::Mixer) ManagerAction(L"Local\\RelayManagerMixer", L"--mixer");
-            else if (wp == widget::AudioMenu) ManagerAction(L"Local\\RelayManagerAudioMenu", L"--audio-menu");
-            else if (wp == widget::Louder) ManagerAction(L"Local\\RelayManagerLouder", L"--louder");
-            else if (wp == widget::Quieter) ManagerAction(L"Local\\RelayManagerQuieter", L"--quieter");
-            else if (!SignalManager(L"Local\\RelayManagerBattery")) LaunchManager(L"--battery", true);
+            else if (wp == widget::MuteMic) SignalManager(L"Local\\RelayManagerMuteMic");
+            else if (wp == widget::MuteOutput) SignalManager(L"Local\\RelayManagerMuteOutput");
+            else if (wp == widget::Mixer) SignalManager(L"Local\\RelayManagerMixer");
+            else if (wp == widget::AudioMenu) SignalManager(L"Local\\RelayManagerAudioMenu");
+            else if (wp == widget::Louder) SignalManager(L"Local\\RelayManagerLouder");
+            else if (wp == widget::Quieter) SignalManager(L"Local\\RelayManagerQuieter");
+            else SignalManager(L"Local\\RelayManagerBattery");
             return 0;
         case WM_INPUT:
             OnRawInput(lp);
@@ -1159,14 +1101,13 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (e.icon) DestroyIcon(e.icon);
             }
             if (mixerAdded) TrayDelete(MIXER_ID);
-            if (g_placeholder) TrayDelete(PLACEHOLDER_ID);
             PostQuitMessage(0);
             return 0;
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
 
-// `Relay.Tray.exe --list` prints what it finds, `--dump` every HID collection.
+// `Relay.exe --list` prints what it finds, `--dump` every HID collection.
 int ListToConsole(bool dump) {
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (!out || out == INVALID_HANDLE_VALUE) {
@@ -1202,21 +1143,10 @@ int ListToConsole(bool dump) {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
-    if (cmdLine && wcsstr(cmdLine, L"--list")) return ListToConsole(false);
-    if (cmdLine && wcsstr(cmdLine, L"--dump")) return ListToConsole(true);
-    if (cmdLine && wcsstr(cmdLine, L"--quit")) {  // used by the installer before upgrading/uninstalling
-        if (HWND w = FindWindowW(L"RelayWnd", nullptr)) {
-            PostMessageW(w, WM_CLOSE, 0, 0);
-            for (int i = 0; i < 50 && FindWindowW(L"RelayWnd", nullptr); i++) Sleep(100);
-        }
-        return 0;
-    }
-    g_inst = inst;
-
-    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\RelayTray");
-    if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
-
+extern "C" __declspec(dllexport) int WINAPI RelayRun(int mode) {
+    if (mode == 1 || mode == 2) return ListToConsole(mode == 2);
+    g_inst = GetModuleHandleW(nullptr);
+    HINSTANCE inst = g_inst;
     g_lightTaskbar = ReadLightTaskbar();
     ApplyMenuTheme(g_lightTaskbar);
     g_taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
@@ -1245,7 +1175,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     widget::SetBackground(g_widgetBackground);  // remembered by the widget across re-creation
     LoadDisplayOptions();
     Reconcile();
-    UpdatePlaceholder();
+    SignalManager(L"Local\\RelayAudioReady");
     SetTimer(g_hwnd, TIMER_WIDGET, 1000, nullptr);
     g_worker = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);
 
@@ -1258,6 +1188,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     while (PeekMessageW(&m, nullptr, WM_RESULTS, WM_RESULTS, PM_REMOVE)) delete reinterpret_cast<PollBatch*>(m.lParam);
     if (notify) UnregisterDeviceNotification(notify);
     if (g_worker) CloseHandle(g_worker);
-    ReleaseMutex(mutex);
+    CloseHandle(g_refreshEvt);
+    CloseHandle(g_stopEvt);
+    UnregisterClassW(wc.lpszClassName, inst);
     return 0;
 }

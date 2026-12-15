@@ -1,0 +1,24 @@
+<Window x:Class="Relay.Desktop.Shell.MixerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Volume mixer" Width="360" SizeToContent="Height" MaxHeight="660"
+        ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" WindowStyle="None"
+        AllowsTransparency="True" Background="Transparent" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <Border Style="{StaticResource Surface}" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" CornerRadius="9" Padding="12,10">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+                <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Settings24}" ToolTip="Audio settings" Click="Settings"/>
+                <TextBlock Text="App volumes" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <ui:Button DockPanel.Dock="Right" ToolTip="Keyboard shortcuts" Icon="{ui:SymbolIcon Keyboard24}"
+                           Appearance="Transparent" Click="Shortcuts_Click"/>
+                <CheckBox x:Name="Remember" Content="Remember app volumes" VerticalAlignment="Center" Click="RememberChanged"/>
+            </DockPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="Rows" />
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

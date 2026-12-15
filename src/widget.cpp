@@ -70,7 +70,11 @@ struct DisplayStyle {
     bool mic, output, mixer;
     int colour, opacity, radius;
 } style{};
-bool StripVisible() { return !g_items.empty() || !style.hideEmpty || style.mic || style.output; }
+bool showBatteries = true;
+int taskbarOffset = 0;
+wchar_t speaker = widget::VolumeGlyph(-2);
+HWND hoveredMixer{};
+bool StripVisible() { return showBatteries && (!g_items.empty() || !style.hideEmpty || style.mic || style.output); }
 bool LightPlate() { return g_light && (!g_background || !style.colour || style.opacity < 50); }
 std::map<HWND, std::vector<widget::AudioHit>> audioHits;
 widget::Action AudioAction(HWND window, int x) {
@@ -381,8 +385,12 @@ std::vector<Piece> Layout(HWND target, int& width, int barWidth) {
         wchar_t glyph = it.offline ? 0xE711 : Glyph(it.kind, it.bluetooth);
         std::wstring t = !it.text.empty() ? it.text : it.percent >= 0 ? std::to_wstring(it.percent) + L"%" : L"?";
         if (!style.percent && !t.empty() && t.back() == L'%') t.pop_back();
-        auto icon = RenderMask(std::wstring(1, glyph), mode == 2 ? bolt : icons);
-        if (mode == 2 && it.percent >= 0) {
+        auto icon = RenderMask(std::wstring(1, glyph), (mode == 2 || mode == 6) ? bolt : icons);
+        if (mode == 6 && it.percent >= 0) {
+            // Reserve a separate cap above the device so the icon stays legible.
+            auto cap = Gauge(it.percent, false);
+            out.push_back({ CompactIcon(cap, icon), accent, a, Px(3) });
+        } else if (mode == 2 && it.percent >= 0) {
             auto ring = Gauge(it.percent, true);
             CenterMask(ring, icon, (ring.h - icon.h) / 2);
             out.push_back({ std::move(ring), accent, a, Px(3) });
@@ -448,7 +456,9 @@ SIZE RenderStrip(HWND target, int H, int barWidth, bool mixer = false) {
     std::vector<Piece> pieces;
     if (mixer) {
         HFONT font = MakeFont(Px(16), FW_NORMAL, L"Segoe Fluent Icons", L"Segoe MDL2 Assets");
-        auto mask = RenderMask(L"\xE9E9", font);
+        auto glyph = RenderMask(std::wstring(1, speaker), font);
+        Mask mask{Px(20), glyph.h, std::vector<BYTE>(Px(20) * glyph.h)};
+        CenterMask(mask, glyph, 0);
         DeleteObject(font);
         W = mask.w + 2 * Px(8);
         pieces.push_back({std::move(mask), g_light ? Rgb{0,0,0} : Rgb{255,255,255}, 255, 0});
@@ -473,7 +483,7 @@ SIZE RenderStrip(HWND target, int H, int barWidth, bool mixer = false) {
         roundRect(Px(4), std::min(Px(style.radius), std::max(0, (H - Px(8))/2)),
                   colours[style.colour], style.opacity * 255 / 100);
     }
-    if (!mixer && g_hover) roundRect(Px(4), Px(4), g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }, g_light ? 20 : 26);
+    if (mixer ? target == hoveredMixer : g_hover) roundRect(Px(4), Px(4), g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }, g_light ? 20 : 26);
 
     int x = Px(8);
     for (auto& p : pieces) {
@@ -508,12 +518,14 @@ struct MixerButton {
     SIZE size{};
     int dpi{};
     bool light{};
+    wchar_t glyph{};
 };
 std::map<HWND, MixerButton> mixers;
 
 void RemoveMixer(HWND strip) {
     auto it = mixers.find(strip);
     if (it == mixers.end()) return;
+    if (hoveredMixer == it->second.window) hoveredMixer = nullptr;
     audioHits.erase(it->second.window);
     DestroyWindow(it->second.window);
     mixers.erase(it);
@@ -526,8 +538,10 @@ void HidePair(HWND strip) {
     if (it != mixers.end()) ShowWindow(it->second.window, SW_HIDE);
 }
 
+bool TaskbarAbove(HWND window, HWND bar);
+
 // Return the space reserved between the strip and the notification area.
-int PlaceMixer(HWND strip, int edge, int y, int height, int dpi, bool rtl) {
+int PlaceMixer(HWND strip, HWND bar, int edge, int y, int height, int dpi, bool rtl) {
     if (!style.mixer) { RemoveMixer(strip); return 0; }
     auto& button = mixers[strip];
     if (!button.window) {
@@ -535,15 +549,19 @@ int PlaceMixer(HWND strip, int edge, int y, int height, int dpi, bool rtl) {
             kClass, L"App volumes", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         if (!button.window) return 0;
     }
-    if (button.dpi != dpi || button.size.cy != height || button.light != g_light) {
+    if (button.dpi != dpi || button.size.cy != height || button.light != g_light || button.glyph != speaker) {
         renderDpi = dpi;
         button.size = RenderStrip(button.window, height, height * 2, true);
         renderDpi = 0;
         button.dpi = dpi;
         button.light = g_light;
+        button.glyph = speaker;
     }
-    SetWindowPos(button.window, HWND_TOPMOST, rtl ? edge : edge - button.size.cx, y,
-        button.size.cx, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    RECT current{};
+    int x = rtl ? edge : edge - button.size.cx;
+    if (!IsWindowVisible(button.window) || !GetWindowRect(button.window, &current) ||
+        current.left != x || current.top != y || current.bottom - current.top != height || TaskbarAbove(button.window, bar))
+        SetWindowPos(button.window, HWND_TOPMOST, x, y, button.size.cx, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     return button.size.cx + MulDiv(5, dpi, 96);
 }
 
@@ -619,14 +637,15 @@ bool TaskSwitcherActive() {
 }
 
 // True when the taskbar window currently sits above us in the topmost band (e.g. it was clicked).
-bool TaskbarAboveUs() {
+bool TaskbarAbove(HWND window, HWND bar) {
     int guard = 0;
-    for (HWND h = GetWindow(g_wnd, GW_HWNDPREV); h && guard < 512; h = GetWindow(h, GW_HWNDPREV), guard++)
-        if (h == g_taskbar) return true;
+    for (HWND h = GetWindow(window, GW_HWNDPREV); h && guard < 512; h = GetWindow(h, GW_HWNDPREV), guard++)
+        if (h == bar) return true;
     return false;
 }
 
 void SyncMirrors() {
+    if (!style.mirror && mirrors.empty()) return;
     std::vector<HWND> bars;
     if (style.mirror) {
         HWND bar = nullptr;
@@ -671,8 +690,8 @@ void SyncMirrors() {
             copy.dpi = dpi;
             copy.generation = paintGeneration;
         }
-        int inset = MulDiv(100 + int(widget::Setting(L"TaskbarOffset", 0)), dpi, 96);
-        int gap = PlaceMixer(copy.window, bounds.right - inset, bounds.top, height, dpi, false);
+        int inset = MulDiv(100 + taskbarOffset, dpi, 96);
+        int gap = PlaceMixer(copy.window, bar, bounds.right - inset, bounds.top, height, dpi, false);
         if (!StripVisible()) { ShowWindow(copy.window, SW_HIDE); continue; }
         int x = bounds.right - inset - copy.size.cx - gap;
         SetWindowPos(copy.window, HWND_TOPMOST, std::max(int(bounds.left), x), bounds.top,
@@ -695,7 +714,7 @@ void Sync(bool forceRaise) {
     IntersectRect(&onScreen, &bar, &mi.rcMonitor);
     int barH = bar.bottom - bar.top;
     // Auto-hidden taskbar slides off screen; a fullscreen app hides it under itself.
-    bool show = !(!StripVisible() && !style.mixer) && IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
+    bool show = (StripVisible() || style.mixer) && IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
                 !FullscreenOnMonitor(mon) && !TaskSwitcherActive();
     if (!show) {
         HidePair(g_wnd);
@@ -726,12 +745,9 @@ void Sync(bool forceRaise) {
 
     int x = rtl ? edge + Px(2) : edge - g_size.cx - Px(2);
     // Optional user override in DPI-independent pixels (e.g. for custom padding).
-    DWORD customOffset = 0, sz = sizeof(customOffset);
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Relay", L"TaskbarOffset", RRF_RT_REG_DWORD, nullptr,
-                     &customOffset, &sz) == ERROR_SUCCESS)
-        x += rtl ? Px((int)customOffset) : -Px((int)customOffset);
+    x += rtl ? Px(taskbarOffset) : -Px(taskbarOffset);
 
-    int gap = PlaceMixer(g_wnd, rtl ? x : x + g_size.cx, bar.top, barH, Dpi(), rtl);
+    int gap = PlaceMixer(g_wnd, g_taskbar, rtl ? x : x + g_size.cx, bar.top, barH, Dpi(), rtl);
     if (!StripVisible()) { ShowWindow(g_wnd, SW_HIDE); return; }
     x += rtl ? gap : -gap;
 
@@ -750,7 +766,7 @@ void Sync(bool forceRaise) {
 
     RECT want{ x, bar.top, x + g_size.cx, bar.top + g_size.cy };
     bool moved = !EqualRect(&want, &g_lastRect);
-    bool raise = forceRaise || !IsWindowVisible(g_wnd) || TaskbarAboveUs();
+    bool raise = forceRaise || !IsWindowVisible(g_wnd) || TaskbarAbove(g_wnd, g_taskbar);
     if (!moved && !raise) return;
     g_lastRect = want;
     SetWindowPos(g_wnd, HWND_TOPMOST, want.left, want.top, g_size.cx, g_size.cy,
@@ -778,6 +794,25 @@ void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, L
 }
 
 LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (h != g_wnd && (msg == WM_MOUSEMOVE || msg == WM_MOUSELEAVE)) {
+        const bool entering = msg == WM_MOUSEMOVE;
+        if (entering != (hoveredMixer == h)) {
+            for (auto& pair : mixers) {
+                auto& button = pair.second;
+                if (button.window != h) continue;
+                if (entering) {
+                    TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, h, 0};
+                    TrackMouseEvent(&track);
+                }
+                hoveredMixer = entering ? h : nullptr;
+                renderDpi = button.dpi;
+                RenderStrip(h, button.size.cy, button.size.cy * 2, true);
+                renderDpi = 0;
+                break;
+            }
+        }
+        return 0;
+    }
     if (msg == WM_RBUTTONUP && AudioAction(h, GET_X_LPARAM(lp))) {
         PostMessageW(g_notify, g_clickMsg, widget::AudioMenu, 0);
         return 0;
@@ -866,7 +901,23 @@ DWORD Setting(const wchar_t* name, DWORD fallback) {
                         nullptr, &value, &size) == ERROR_SUCCESS ? value : fallback;
 }
 
+void SetOutput(int level) {
+    wchar_t next = VolumeGlyph(level);
+    if (speaker == next) return;
+    speaker = next;
+    for (auto& pair : mixers) {
+        auto& button = pair.second;
+        if (!IsWindowVisible(button.window)) continue;
+        renderDpi = button.dpi;
+        RenderStrip(button.window, button.size.cy, button.size.cy * 2, true);
+        renderDpi = 0;
+        button.glyph = next;
+    }
+}
+
 void ReloadStyle() {
+    taskbarOffset = int(std::min<DWORD>(400, Setting(L"TaskbarOffset", 0)));
+    showBatteries = Setting(L"TaskbarWidget", 1) != 0;
     style = { Setting(L"BatteryStyle", 0), Setting(L"ShowPercent", 1) != 0,
         Setting(L"BrandColors", 0) != 0, Setting(L"ConnectionIcons", 0) != 0,
         Setting(L"CompactRings", 1) != 0, Setting(L"AnimateCharge", 0) != 0,
@@ -1008,7 +1059,7 @@ void SetBackground(bool on) {
 
 bool Reposition() {
     if (!Alive()) return false;
-    if (style.animate && std::any_of(g_items.begin(), g_items.end(), [](const auto& item) { return item.charging; }))
+    if (showBatteries && style.animate && std::any_of(g_items.begin(), g_items.end(), [](const auto& item) { return item.charging; }))
         Paint();
     Sync(false);
     return true;

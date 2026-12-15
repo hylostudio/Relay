@@ -7,8 +7,8 @@ third_party/
 CLAUDE.md
 __pycache__/
 *.py[cod]
-Manager/bin/
-Manager/obj/
+Desktop/bin/
+Desktop/obj/
 .tools/
 
 tests/**/bin/

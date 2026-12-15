@@ -37,7 +37,7 @@ jobs:
           path: |
             ~/.nuget/packages
             third_party/headsetcontrol
-          key: relay-deps-${{ runner.os }}-${{ hashFiles('Manager/Relay.Manager.csproj', 'build.py') }}
+          key: relay-deps-${{ runner.os }}-${{ hashFiles('Desktop/Relay.Desktop.csproj', 'build.py') }}
           restore-keys: relay-deps-${{ runner.os }}-
       - name: Install NSIS
         shell: pwsh

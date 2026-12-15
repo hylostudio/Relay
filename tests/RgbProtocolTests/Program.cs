@@ -2,17 +2,17 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Relay.Manager.Rgb;
-using Relay.Manager.Rgb.Aula;
-using Relay.Manager.Rgb.EVision;
-using Relay.Manager.Rgb.Hid;
-using Relay.Manager.Rgb.Layouts;
-using Relay.Manager.Rgb.OpenRgb;
-using Relay.Manager.Mice.Compx;
-using Relay.Manager.Models;
-using Relay.Manager.Services;
-using Relay.Manager.Services.Macros;
-using Relay.Manager.Services.Audio;
+using Relay.Desktop.Rgb;
+using Relay.Desktop.Rgb.Aula;
+using Relay.Desktop.Rgb.EVision;
+using Relay.Desktop.Rgb.Hid;
+using Relay.Desktop.Rgb.Layouts;
+using Relay.Desktop.Rgb.OpenRgb;
+using Relay.Desktop.Mice.Compx;
+using Relay.Desktop.Models;
+using Relay.Desktop.Services;
+using Relay.Desktop.Services.Macros;
+using Relay.Desktop.Services.Audio;
 
 int failures = 0, passed = 0;
 void Check(bool ok, string what)
@@ -91,17 +91,17 @@ var testKeyboard = new HidCollection(@"\\?\hid#vid_320f&pid_5000&mi_01&col03#tes
 // AULA F75 wired table framing and preservation (no hardware I/O).
 {
     var config = new byte[128]; config[126] = 0x5A; config[127] = 0xA5; config[10] = 1; config[45] = 0xAB;
-    var frame = Relay.Manager.Rgb.Aula.AulaProtocol.Frame(0x84,128,config);
+    var frame = Relay.Desktop.Rgb.Aula.AulaProtocol.Frame(0x84,128,config);
     Check(frame.Length == 520 && frame.Take(8).SequenceEqual(new byte[]{6,0x84,0,0,1,0,128,0}), "AULA config frame header");
-    Check(Relay.Manager.Rgb.Aula.AulaProtocol.Decode(frame,0x84,128)!.SequenceEqual(config), "AULA reply round trip");
-    Check(Relay.Manager.Rgb.Aula.AulaProtocol.Decode(frame,0x86,128) == null, "AULA rejects wrong command");
-    var edited = Relay.Manager.Rgb.Aula.AulaProtocol.EditEffect(config,new LightingState { ModeValue=2,Brightness=9,Speed=4 },6);
+    Check(Relay.Desktop.Rgb.Aula.AulaProtocol.Decode(frame,0x84,128)!.SequenceEqual(config), "AULA reply round trip");
+    Check(Relay.Desktop.Rgb.Aula.AulaProtocol.Decode(frame,0x86,128) == null, "AULA rejects wrong command");
+    var edited = Relay.Desktop.Rgb.Aula.AulaProtocol.EditEffect(config,new LightingState { ModeValue=2,Brightness=9,Speed=4 },6);
     Check(edited[10]==2 && edited[60]==9 && edited[61]==0x46 && edited[45]==0xAB && config[10]==1, "AULA effect preserves unrelated bytes");
-    var options=Relay.Manager.Rgb.Aula.AulaProtocol.EditOptions(config,3,0,0,20,true);
+    var options=Relay.Desktop.Rgb.Aula.AulaProtocol.EditOptions(config,3,0,0,20,true);
     Check(options[18]==3 && options[26]==0 && options[24]==20 && options[15]==1 && options[45]==0xAB,"AULA settings preserve unknown bytes");
-    var colors=Relay.Manager.Rgb.Aula.AulaProtocol.Colors(new Dictionary<int,RgbColor>{{8,new RgbColor(1,2,3)}});
+    var colors=Relay.Desktop.Rgb.Aula.AulaProtocol.Colors(new Dictionary<int,RgbColor>{{8,new RgbColor(1,2,3)}});
     Check(colors[8]==1 && colors[134]==2 && colors[260]==3,"AULA planar RGB encoding");
-    Check(Relay.Manager.Rgb.Aula.AulaKeyboard.Slots["Q"]==8 && Relay.Manager.Rgb.Aula.AulaKeyboard.Slots["P"]==62,"AULA physical matrix mapping");
+    Check(Relay.Desktop.Rgb.Aula.AulaKeyboard.Slots["Q"]==8 && Relay.Desktop.Rgb.Aula.AulaKeyboard.Slots["P"]==62,"AULA physical matrix mapping");
 }
 
 // AULA 2.4 GHz framing: no hardware needed. Test ordered/unordered, missing, duplicate and invalid replies.

@@ -5,7 +5,7 @@ Normal Windows workflow:
     double-click build.bat
 
 The first build may download the private .NET 10 SDK and the optional HeadsetControl
-helper. Later builds use source hashes, MSVC /MP and parallel native/WPF builds to avoid
+helper. Later builds use source hashes and MSVC /MP to avoid
 recompiling unchanged code. No Visual Studio IDE window is opened.
 """
 from __future__ import annotations
@@ -36,7 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 HEADSETCONTROL_VERSION = "4.3.0"
 HEADSETCONTROL_SHA256 = "e371da043710ddb8fc70af77f2ccad1cd03f8c6f49ba423e08764ad7a94a3c40"
 
@@ -234,7 +234,7 @@ def build_native() -> Path:
     """Incremental MSVC build; unchanged translation units are reused, changed ones compile with /MP."""
     vsdevcmd = find_vsdevcmd()
     obj_dir = BUILD / "obj"
-    native_exe = ROOT / "Relay.Tray.exe"
+    native_dll = BUILD / "Relay.Native.dll"
     rc_out = BUILD / "app.res"
     sources = sorted((ROOT / "src").glob("*.cpp")) + sorted((ROOT / "src" / "drivers").glob("*.cpp"))
     if not sources:
@@ -244,7 +244,7 @@ def build_native() -> Path:
         raise RuntimeError("Two native C++ files share a basename; MSVC object output names would collide.")
 
     headers = sorted([* (ROOT / "src").rglob("*.h"), *(ROOT / "src").rglob("*.hpp")])
-    resources = sorted([p for p in (ROOT / "res").rglob("*") if p.is_file()])
+    resources = [ROOT / "res" / "app.rc"]
     source_hashes = {_relative(source): _hash_files([source]) for source in sources}
     header_hash = _hash_files(headers)
     resource_hash = _hash_files(resources)
@@ -255,7 +255,7 @@ def build_native() -> Path:
         "/D_CRT_SECURE_NO_WARNINGS", "/c", f"/Fo{_relative(obj_dir)}{os.sep}",
     ]
     link_flags = [
-        "/nologo", "/SUBSYSTEM:WINDOWS", "/MACHINE:X64", '/OUT:"Relay.Tray.exe"',
+        "/nologo", "/DLL", "/MACHINE:X64", '/OUT:"build/Relay.Native.dll"',
         "user32.lib", "shell32.lib", "advapi32.lib", "setupapi.lib", "hid.lib", "cfgmgr32.lib",
         "ole32.lib", "oleaut32.lib", "comctl32.lib", "dwmapi.lib", "gdi32.lib", "runtimeobject.lib",
         "ws2_32.lib", "uiautomationcore.lib",
@@ -281,15 +281,15 @@ def build_native() -> Path:
                      or not (obj_dir / (source.stem + ".obj")).is_file()]
     removed_sources = set(old_files) != set(source_hashes)
     resource_dirty = full_rebuild or cache.get("resources") != resource_hash or not rc_out.is_file()
-    links_dirty = (bool(dirty_sources) or removed_sources or resource_dirty or not native_exe.is_file()
+    links_dirty = (bool(dirty_sources) or removed_sources or resource_dirty or not native_dll.is_file()
                    or cache.get("linker") != linker_signature)
 
     log("INFO", f"Native sources: {len(dirty_sources)} changed, {len(sources) - len(dirty_sources)} cached; "
                  f"resources {'changed' if resource_dirty else 'cached'}")
     if not links_dirty:
-        log("OK", f"Native monitor unchanged; reused {native_exe.name} and all {len(sources)} object files. "
+        log("OK", f"Native monitor unchanged; reused {native_dll.name} and all {len(sources)} object files. "
                    "Use --clean to force a rebuild.")
-        return native_exe
+        return native_dll
 
     compile_rsp = BUILD / "native-compile.rsp"
     link_rsp = BUILD / "native-link.rsp"
@@ -331,8 +331,8 @@ def build_native() -> Path:
     missing = [obj.name for obj in objects if not obj.is_file()]
     if missing:
         raise RuntimeError("MSVC did not produce expected object files: " + ", ".join(missing[:8]))
-    if not native_exe.is_file():
-        raise RuntimeError("The MSVC linker completed without creating Relay.Tray.exe.")
+    if not native_dll.is_file():
+        raise RuntimeError("The MSVC linker completed without creating Relay.Native.dll.")
     _write_cache("native-cache.json", {
         "compiler": compiler_signature,
         "linker": linker_signature,
@@ -340,8 +340,8 @@ def build_native() -> Path:
         "resources": resource_hash,
         "files": source_hashes,
     })
-    log("OK", f"Built {native_exe} ({native_exe.stat().st_size / 1024:.0f} KB)")
-    return native_exe
+    log("OK", f"Built {native_dll} ({native_dll.stat().st_size / 1024:.0f} KB)")
+    return native_dll
 
 
 def find_dotnet() -> Path:
@@ -372,37 +372,38 @@ def find_dotnet() -> Path:
     return local_exe
 
 
-def build_manager() -> Path:
-    manager_dir = ROOT / "Manager"
-    project = manager_dir / "Relay.Manager.csproj"
+def build_desktop() -> Path:
+    desktop_dir = ROOT / "Desktop"
+    project = desktop_dir / "Relay.Desktop.csproj"
     # A TwoWay-by-default binding to a read-only property only fails at run time (in a loop); catch it here.
     sys.path.insert(0, str(ROOT / "scripts"))
     from check_xaml_bindings import check as check_xaml_bindings
-    binding_problems = check_xaml_bindings(manager_dir)
+    binding_problems = check_xaml_bindings(desktop_dir)
     if binding_problems:
         raise RuntimeError("XAML bindings need an explicit Mode:\n  " + "\n  ".join(binding_problems))
     from check_translations import main as check_translations
     if check_translations() != 0:
-        raise RuntimeError("Manager/Localization has translation problems (see above)")
-    output = BUILD / "manager"
-    manager = output / "Relay.exe"
-    inputs = [path for path in manager_dir.rglob("*") if path.is_file()
-              and not ({"obj", "bin"} & set(path.relative_to(manager_dir).parts))]
+        raise RuntimeError("Desktop/Localization has translation problems (see above)")
+    output = BUILD / "desktop"
+    executable = output / "Relay.exe"
+    inputs = [path for path in desktop_dir.rglob("*") if path.is_file()
+              and not ({"obj", "bin"} & set(path.relative_to(desktop_dir).parts))]
     icon = ROOT / "res" / "app.ico"
     if icon.is_file():
         inputs.append(icon)
-    manager_hash = _hash_files(inputs, extra=f"fast={FAST}")
-    cache = {} if CLEAN else _read_cache("manager-cache.json")
-    if not CLEAN and cache.get("inputs") == manager_hash and manager.is_file():
-        log("OK", f"Manager unchanged; reused {manager.name} ({manager.stat().st_size / (1024 * 1024):.1f} MB). "
+    inputs.extend([BUILD / "Relay.Native.dll", ROOT / "CHANGELOG.md"])
+    desktop_hash = _hash_files(inputs, extra=f"fast={FAST},version={VERSION}")
+    cache = {} if CLEAN else _read_cache("desktop-cache.json")
+    if not CLEAN and cache.get("inputs") == desktop_hash and executable.is_file():
+        log("OK", f"Desktop unchanged; reused {executable.name} ({executable.stat().st_size / (1024 * 1024):.1f} MB). "
                    "Use --clean to force a fresh publish.")
-        return manager
+        return executable
 
     dotnet = find_dotnet()
     if CLEAN:
-        shutil.rmtree(manager_dir / "obj", ignore_errors=True)
-        shutil.rmtree(manager_dir / "bin", ignore_errors=True)
-    assets = manager_dir / "obj" / "project.assets.json"
+        shutil.rmtree(desktop_dir / "obj", ignore_errors=True)
+        shutil.rmtree(desktop_dir / "bin", ignore_errors=True)
+    assets = desktop_dir / "obj" / "project.assets.json"
     cached_project_hash = cache.get("project")
     # ReadyToRun needs the crossgen pack in the restore, so a fast/full switch must restore again.
     project_hash = _hash_files([project], extra=f"r2r={not FAST}")
@@ -429,13 +430,13 @@ def build_manager() -> Path:
     ]
     if no_restore:
         command.append("--no-restore")
-    log("INFO", "Publishing WPF manager" + (" (incremental, no restore)" if no_restore else " (restore may run)"))
+    log("INFO", "Publishing WPF desktop" + (" (incremental, no restore)" if no_restore else " (restore may run)"))
     run(command, env=env)
-    if not manager.is_file():
+    if not executable.is_file():
         raise RuntimeError("The WPF publish completed without Relay.exe.")
-    _write_cache("manager-cache.json", {"inputs": manager_hash, "project": project_hash})
-    log("OK", f"Built {manager} ({manager.stat().st_size / (1024 * 1024):.1f} MB)")
-    return manager
+    _write_cache("desktop-cache.json", {"inputs": desktop_hash, "project": project_hash})
+    log("OK", f"Built {executable} ({executable.stat().st_size / (1024 * 1024):.1f} MB)")
+    return executable
 
 
 def run_protocol_tests() -> None:
@@ -492,14 +493,14 @@ def make_portable_zip() -> Path:
     portable = BUILD / "portable"
     shutil.rmtree(portable, ignore_errors=True)
     portable.mkdir(parents=True)
-    required = [ROOT / "Relay.Tray.exe", BUILD / "manager" / "Relay.exe"]
+    required = [BUILD / "desktop" / "Relay.exe"]
     for item in required:
         if not item.is_file():
             raise RuntimeError(f"Required build output is missing: {item}")
         shutil.copy2(item, portable / item.name)
 
     # Preserve any non-single-file publish assets produced by future SDK versions.
-    for item in (BUILD / "manager").iterdir():
+    for item in (BUILD / "desktop").iterdir():
         if item.name == "Relay.exe":
             continue
         destination = portable / item.name
@@ -508,15 +509,12 @@ def make_portable_zip() -> Path:
         elif item.is_dir():
             shutil.copytree(item, destination, dirs_exist_ok=True)
 
-    for name in ("LICENSE", "Install.bat", "Uninstall.bat"):
-        path = ROOT / name
-        if path.is_file():
-            shutil.copy2(path, portable / name)
-    notices = ROOT / "installer" / "THIRD_PARTY_NOTICES.txt"
+    shutil.copy2(ROOT / "LICENSE", portable / "LICENSE")
+    notices = ROOT / "Packaging" / "THIRD_PARTY_NOTICES.txt"
     if notices.is_file():
         shutil.copy2(notices, portable / "THIRD_PARTY_NOTICES.txt")
 
-    # The native helper searches beside Relay.Tray.exe; don't bury it in a subdirectory.
+    # The native helper searches beside Relay.exe; don't bury it in a subdirectory.
     headset = ROOT / "third_party" / "headsetcontrol" / "headsetcontrol.exe"
     if headset.is_file():
         shutil.copy2(headset, portable / "headsetcontrol.exe")
@@ -576,9 +574,8 @@ def build_installer(required: bool) -> Path | None:
         log("WARN", message)
         return None
 
-    tray = ROOT / "Relay.Tray.exe"
-    manager = BUILD / "manager" / "Relay.exe"
-    for needed in (tray, manager, ROOT / "LICENSE", ROOT / "installer" / "Relay.nsi"):
+    executable = BUILD / "desktop" / "Relay.exe"
+    for needed in (executable, ROOT / "LICENSE", ROOT / "Packaging" / "RelaySetup.nsi"):
         if not needed.is_file():
             raise RuntimeError(f"Cannot create installer; required build input is missing: {needed}")
 
@@ -590,7 +587,7 @@ def build_installer(required: bool) -> Path | None:
         str(makensis), "/V2", f"/DAPP_VERSION={VERSION}",
         f"/DAPP_VERSION_NUM={_numeric_version(VERSION)}", f"/DROOT={ROOT}",
         f"/DINCLUDE_HEADSETCONTROL={1 if helper.is_file() else 0}",
-        str(ROOT / "installer" / "Relay.nsi"),
+        str(ROOT / "Packaging" / "RelaySetup.nsi"),
     ]
     log("INFO", f"Using NSIS compiler: {makensis}")
     run(command, cwd=ROOT)
@@ -635,7 +632,7 @@ def main() -> int:
     parser.add_argument("--no-package", action="store_true", help="Build executables only; do not create ZIP or Setup.exe")
     parser.add_argument("--installer", action="store_true", help="Compatibility flag; Setup.exe is included by default")
     parser.add_argument("--no-installer", action="store_true", help="Skip the NSIS Setup.exe (portable ZIP is still created)")
-    parser.add_argument("--fast", action="store_true", help="Faster WPF publishing without single-file compression (larger manager executable)")
+    parser.add_argument("--fast", action="store_true", help="Skip ReadyToRun precompilation for a faster build")
     parser.add_argument("--clean", action="store_true", help="Force a clean C++ and WPF rebuild, ignoring caches")
     parser.add_argument("--quiet", action="store_true", help="Show build steps and warnings only; full output remains in build/build.log")
     parser.add_argument("--test", action="store_true", help="Also run the hardware-free lighting protocol tests")
@@ -671,20 +668,15 @@ def main() -> int:
             )
         if args.test:
             _run_parallel({"tests": ("Lighting protocol tests", run_protocol_tests)})
+        jobs = {"native": ("Native monitor (C++)", build_native)}
+        if not args.no_package:
+            jobs["headset"] = ("Optional HeadsetControl helper", ensure_headsetcontrol)
+        _run_parallel(jobs)
+        with step("Desktop and bundled native monitor"):
+            build_desktop()
         if args.no_package:
-            jobs = {
-                "native": ("Native monitor (C++)", build_native),
-                "manager": ("Manager (WPF / .NET)", build_manager),
-            }
-            _run_parallel(jobs)
             log("INFO", "Packaging skipped (--no-package)")
         else:
-            jobs = {
-                "native": ("Native monitor (C++)", build_native),
-                "manager": ("Manager (WPF / .NET)", build_manager),
-                "headset": ("Optional HeadsetControl helper", ensure_headsetcontrol),
-            }
-            _run_parallel(jobs)
             package_jobs: dict[str, tuple[str, object]] = {
                 "portable": ("Portable ZIP", make_portable_zip),
             }

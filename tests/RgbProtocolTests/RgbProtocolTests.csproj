@@ -11,9 +11,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\Manager\Rgb\**\*.cs" Link="Rgb\%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="..\..\Manager\Mice\Compx\*.cs" Link="Mice\%(Filename)%(Extension)" />
-    <Compile Include="..\..\Manager\Services\ReleaseHistory.cs;..\..\Manager\Services\ReleaseInfo.cs;..\..\Manager\Services\BatterySeries.cs" />
-    <Compile Include="..\..\Manager\Models\Snapshots.cs;..\..\Manager\Services\DeviceEventTracker.cs;..\..\Manager\Services\DeviceCategory.cs;..\..\Manager\Services\Macros\MacroModel.cs;..\..\Manager\Models\KnownDevices.cs;..\..\Manager\Services\DiagnosticsModel.cs;..\..\Manager\Services\Audio\AudioIds.cs" />
+    <Compile Include="..\..\Desktop\Rgb\**\*.cs" Link="Rgb\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\Desktop\Mice\Compx\*.cs" Link="Mice\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Desktop\Services\ReleaseHistory.cs;..\..\Desktop\Services\ReleaseInfo.cs;..\..\Desktop\Services\BatterySeries.cs" />
+    <Compile Include="..\..\Desktop\Models\Snapshots.cs;..\..\Desktop\Services\DeviceEventTracker.cs;..\..\Desktop\Services\DeviceCategory.cs;..\..\Desktop\Services\Macros\MacroModel.cs;..\..\Desktop\Models\KnownDevices.cs;..\..\Desktop\Services\DiagnosticsModel.cs;..\..\Desktop\Services\Audio\AudioIds.cs" />
   </ItemGroup>
 </Project>
