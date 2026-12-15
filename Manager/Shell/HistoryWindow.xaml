@@ -1,8 +1,8 @@
-<Window x:Class="Relay.Manager.Shell.HistoryWindow"
+<ui:FluentWindow x:Class="Relay.Manager.Shell.HistoryWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        WindowCornerPreference="Round"
         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         Width="940" Height="660" MinWidth="620" MinHeight="480" WindowStartupLocation="CenterScreen">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -43,4 +43,4 @@
             </Border>
         </StackPanel>
     </ScrollViewer>
-</Window>
+</ui:FluentWindow>

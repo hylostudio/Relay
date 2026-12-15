@@ -12,10 +12,18 @@ public partial class AudioSettings : UserControl
 
     public AudioSettings() => InitializeComponent();
 
+    private void VisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible && IsLoaded) Remember.IsChecked = AppState.Current.Settings.RememberVolumes;
+    }
+
     private void LoadOptions(object sender, RoutedEventArgs e)
     {
         _loading = true;
         var settings = AppState.Current.Settings;
+        MixerLocation.SelectedIndex = Math.Clamp(TaskbarSettings.Get("WidgetMixer", 1), 0, 2);
+        WidgetMic.IsChecked = TaskbarSettings.Flag("WidgetMic", true);
+        WidgetOutput.IsChecked = TaskbarSettings.Flag("WidgetOutput", true);
         Remember.IsChecked = settings.RememberVolumes;
         Populate(Output, false, settings.OutputId);
         Populate(Input, true, settings.MicrophoneId);
@@ -39,6 +47,15 @@ public partial class AudioSettings : UserControl
             list.Items.Add(active);
         }
         list.SelectedItem = active;
+    }
+
+    private void WidgetChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        TaskbarSettings.Set("WidgetMixer", MixerLocation.SelectedIndex);
+        TaskbarSettings.Set("WidgetMic", WidgetMic.IsChecked == true ? 1 : 0);
+        TaskbarSettings.Set("WidgetOutput", WidgetOutput.IsChecked == true ? 1 : 0);
+        TaskbarSettings.Commit();
     }
 
     private void AudioChanged(object sender, SelectionChangedEventArgs e)

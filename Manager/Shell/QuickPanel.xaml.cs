@@ -35,12 +35,7 @@ public partial class QuickPanel : FluentWindow
     public QuickPanel()
     {
         InitializeComponent();
-        WindowBackdropType = ThemeService.Backdrop(AppState.Current.Settings);
-        if (!ThemeService.SystemBackdropSupported || WindowBackdropType == WindowBackdropType.None)
-        {
-            WindowBackdropType = WindowBackdropType.None;
-            SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
-        }
+        ThemeService.ApplyPanel(this, AppState.Current.Settings.QuickPanelMaterial);
         Swatches.ItemsSource = SwatchColors.Select(h => (Brush)new BrushConverter().ConvertFromString(h)!).ToList();
         _timeline.Tick += (_, _) => UpdateTimeline();
         var audioTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -71,9 +66,7 @@ public partial class QuickPanel : FluentWindow
     /// <summary>Shows the panel by the notification area, or above <paramref name="anchor"/> (the music card).</summary>
     public void ShowPanel(Native.RECT? anchor = null)
     {
-        WindowBackdropType = ThemeService.SystemBackdropSupported ? ThemeService.Backdrop(AppState.Current.Settings) : WindowBackdropType.None;
-        if (WindowBackdropType == WindowBackdropType.None) SetResourceReference(BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
-        else ClearValue(BackgroundProperty);
+        ThemeService.ApplyPanel(this, AppState.Current.Settings.QuickPanelMaterial);
         _anchor = anchor;
         Subscribe(true);
         ApplyLayout();

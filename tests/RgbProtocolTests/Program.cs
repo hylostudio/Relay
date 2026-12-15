@@ -27,6 +27,25 @@ void Throws<T>(Action a, string what) where T : Exception
     catch (Exception ex) { Check(false, $"{what} (threw {ex.GetType().Name})"); }
 }
 
+{
+    var entries = ReleaseHistory.Read("""
+        # Relay 1.0.0
+        - Old
+        # Relay 1.0.1
+        - First
+        # Relay 1.5.0-nightly.432
+        - Skip
+        # Relay 1.4.1
+        - **Navigation** changes
+        # Changelog
+        ## 1.0.0
+        """).ToList();
+    Check(entries.Count == 2, "only stable releases since 1.0.1");
+    Check(entries[0].Version == new Version(1, 4, 1), "newest release first");
+    Check(entries[0].Lines.Single() == "• **Navigation** changes", "keep Markdown for rich text");
+    Check(entries[1].Lines.Single() == "• First", "nightly body excluded");
+}
+
 // Battery series and updater contracts, shared with the desktop app.
 {
     var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);

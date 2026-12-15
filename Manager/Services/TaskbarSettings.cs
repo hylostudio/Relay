@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.Windows.Media;
 
 namespace Relay.Manager.Services;
 
@@ -14,6 +15,23 @@ public static class TaskbarSettings
     public static int Offset { get => Get("TaskbarOffset", 0); set => Set("TaskbarOffset", Math.Clamp(value, 0, 400)); }
     /// <summary>How often the native monitor polls (sleeping devices are re-checked every 20 s regardless).</summary>
     public static int PollSeconds { get => Math.Clamp(Get("PollSeconds", 60), 15, 600); set => Set("PollSeconds", Math.Clamp(value, 15, 600)); }
+
+    public static Brush PlateBrush(bool enabled, int colour, int opacity)
+    {
+        if (!enabled) return Brushes.Transparent;
+        var rgb = colour switch
+        {
+            1 => Color.FromRgb(42, 44, 48),
+            2 => Color.FromRgb(20, 35, 65),
+            3 => Color.FromRgb(22, 54, 46),
+            4 => Color.FromRgb(58, 31, 60),
+            _ => ThemeService.TaskbarIsLight ? Color.FromRgb(243, 243, 243) : Color.FromRgb(32, 32, 32)
+        };
+        return new SolidColorBrush(rgb) { Opacity = Math.Clamp(opacity, 10, 100) / 100d };
+    }
+
+    public static Brush PlateText(bool enabled, int colour, int opacity) =>
+        ThemeService.TaskbarIsLight && (!enabled || colour == 0 || opacity < 50) ? Brushes.Black : Brushes.White;
 
     public static bool ShowDisconnected => Get("ShowDisconnected", 0) != 0;
     public static bool Flag(string name, bool fallback = false) => Get(name, fallback ? 1 : 0) != 0;

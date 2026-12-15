@@ -15,11 +15,11 @@
             </StackPanel>
         </Border>
 
-        <TextBlock Text="Release" Style="{StaticResource SectionHeader}" />
-        <ui:CardExpander Icon="{ui:SymbolIcon Sparkle24}" IsExpanded="True">
-            <ui:CardExpander.Header><TextBlock x:Name="ReleaseTitle" Text="Changelog" Style="{StaticResource CardTitle}" /></ui:CardExpander.Header>
-            <StackPanel><TextBlock x:Name="ReleaseNotes" Text="Loading release notes…" TextWrapping="Wrap" /><ui:Button Content="View on GitHub" Tag="https://github.com/hylostudio/Relay/releases" Click="Link_Click" Margin="0,8,0,0" /></StackPanel>
-        </ui:CardExpander>
+        <DockPanel Margin="0,18,0,8">
+            <ui:Button DockPanel.Dock="Right" Content="View on GitHub" Tag="https://github.com/hylostudio/Relay/releases" Click="Link_Click"/>
+            <TextBlock Text="Release history" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <StackPanel x:Name="Releases"/>
 
         <TextBlock Text="Built with" Style="{StaticResource SectionHeader}" />
         <ui:CardAction Icon="{ui:SymbolIcon Lightbulb24}" Tag="https://gitlab.com/CalcProgrammer1/OpenRGB" Click="Link_Click">
@@ -41,13 +41,6 @@
             </StackPanel>
         </ui:CardAction>
 
-        <TextBlock Text="Design credits" Style="{StaticResource SectionHeader}" />
-        <ui:CardAction Icon="{ui:SymbolIcon Speaker224}" Tag="https://github.com/krisgfx9/krispy-taskbar-volume-mixer" Click="Link_Click">
-            <TextBlock Text="Volume mixer inspired by krisgfx9’s Krispy Taskbar Volume Mixer" TextWrapping="Wrap" />
-        </ui:CardAction>
-        <ui:CardAction Icon="{ui:SymbolIcon Battery024}" Tag="https://github.com/krisgfx9/Wireless-Device-Battery-Monitor" Click="Link_Click" Margin="0,4,0,0">
-            <TextBlock Text="Battery display, history and smart alerts inspired by krisgfx9’s Wireless Device Battery Monitor" TextWrapping="Wrap"/>
-        </ui:CardAction>
         <TextBlock Text="Licence" Style="{StaticResource SectionHeader}" />
         <TextBox Style="{StaticResource SelectableText}" FontSize="13"
                    Text="Relay is free software under the GNU General Public License v3. Device names and trademarks belong to their owners; Relay is not affiliated with eVision, OpenRGB or Microsoft." />

@@ -15,42 +15,92 @@ public partial class MainWindow : FluentWindow
     {
         InitializeComponent();
         WindowBackdropType = ThemeService.Backdrop(AppState.Current.Settings);
-        foreach (var item in RootNavigation.MenuItems.OfType<NavigationViewItem>()
-                     .Concat(RootNavigation.FooterMenuItems.OfType<NavigationViewItem>()))
+        Host.Navigated += (_, _) =>
         {
-            if (item.Icon is not SymbolIcon icon) continue;
-            var button = new Button
-            {
-                Icon = new SymbolIcon(icon.Symbol), ToolTip = item.Content, Tag = item,
-                Margin = new Thickness(3, 2, 3, 6), Width = 42, Height = 36, Padding = new Thickness(0)
-            };
-            System.Windows.Automation.AutomationProperties.SetName(button, Loc.T(item.Content.ToString()!));
-            button.Click += (_, _) => RootNavigation.Navigate(item.TargetPageType!);
-            TopBar.Children.Add(button);
-        }
-        RootNavigation.SelectionChanged += (_, _) => HighlightPage();
+            if (Host.CanGoBack) Host.RemoveBackEntry();
+            PageScroll.ScrollToTop();
+            HighlightPage();
+        };
         ApplyNavigation();
-        AppState.Current.NavigationRequested += (_, page) => Dispatcher.BeginInvoke(() => RootNavigation.Navigate(page));
+        AppState.Current.NavigationRequested += (_, page) => Dispatcher.BeginInvoke(() => Navigate(page));
+    }
+
+    private static readonly (Type Page, string Title, SymbolRegular Icon)[] Routes =
+    [
+        (typeof(HomePage), "Home", SymbolRegular.Home24),
+        (typeof(DevicesPage), "Devices", SymbolRegular.Apps24),
+        (typeof(MacrosPage), "Macros", SymbolRegular.Keyboard24),
+        (typeof(HardwarePage), "PC specifications", SymbolRegular.DeveloperBoard24),
+        (typeof(SystemPage), "System tools", SymbolRegular.Toolbox24),
+        (typeof(PanelPage), "Quick panel", SymbolRegular.GridDots24),
+        (typeof(TaskbarPage), "Battery hub", SymbolRegular.TextboxAlignBottom24),
+        (typeof(FlyoutsPage), "Flyouts", SymbolRegular.LockMultiple24),
+        (typeof(DiagnosticsPage), "Diagnostics", SymbolRegular.Stethoscope24),
+        (typeof(SettingsPage), "Settings", SymbolRegular.Settings24),
+        (typeof(AboutPage), "About", SymbolRegular.Info24),
+    ];
+
+    private readonly Dictionary<Type, System.Windows.Controls.Page> _pages = new();
+    private readonly List<Button> _links = new();
+    private bool _compact;
+
+    private void Navigate(Type type)
+    {
+        if (!_pages.TryGetValue(type, out var page))
+            _pages[type] = page = (System.Windows.Controls.Page)Activator.CreateInstance(type)!;
+        if (!ReferenceEquals(Host.Content, page)) Host.Navigate(page);
+        else PageScroll.ScrollToTop();
     }
 
     private void HighlightPage()
     {
-        foreach (Button button in TopBar.Children)
-            button.Appearance = ReferenceEquals(button.Tag, RootNavigation.SelectedItem)
-                ? ControlAppearance.Primary : ControlAppearance.Transparent;
+        var current = Host.Content?.GetType();
+        if (current == typeof(DeviceSettingsPage) || current == typeof(LightingPage) || current == typeof(MousePage))
+            current = typeof(DevicesPage);
+        foreach (var button in _links)
+            button.Appearance = (Type)button.Tag == current ? ControlAppearance.Primary : ControlAppearance.Transparent;
     }
 
-    private void TogglePane(object sender, RoutedEventArgs e) => RootNavigation.IsPaneOpen = !RootNavigation.IsPaneOpen;
+    private void TogglePane(object sender, RoutedEventArgs e)
+    {
+        _compact = !_compact;
+        DrawNavigation(false);
+    }
 
     internal void ApplyNavigation()
     {
         var settings = AppState.Current.Settings;
-        bool top = settings.TopNavigation;
+        _compact = settings.CompactNavigation;
+        DrawNavigation(settings.TopNavigation);
+    }
+
+    private void DrawNavigation(bool top)
+    {
         Brand.Margin = new Thickness(top ? 16 : 52, 0, 0, 0);
         TopBar.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
-        PaneButton.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
-        RootNavigation.IsPaneVisible = !top;
-        RootNavigation.IsPaneOpen = !top && !settings.CompactNavigation;
+        SideBar.Visibility = PaneButton.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
+        SideBar.Width = _compact ? 50 : 218;
+        TopBar.Children.Clear();
+        Menu.Children.Clear();
+        Footer.Children.Clear();
+        _links.Clear();
+        bool icons = top || _compact;
+        foreach (var (page, title, symbol) in Routes)
+        {
+            var target = top ? TopBar : page == typeof(SettingsPage) || page == typeof(AboutPage) || page == typeof(DiagnosticsPage) ? Footer : Menu;
+            var button = new Button
+            {
+                Tag = page, Icon = new SymbolIcon(symbol), Content = icons ? null : Loc.T(title),
+                ToolTip = Loc.T(title), Height = 36, Width = icons ? 40 : double.NaN,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = icons ? HorizontalAlignment.Center : HorizontalAlignment.Left,
+                Margin = new Thickness(2, 2, 2, 2), Padding = new Thickness(icons ? 0 : 12, 0, 0, 0)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(button, Loc.T(title));
+            button.Click += (_, _) => Navigate(page);
+            target.Children.Add(button);
+            _links.Add(button);
+        }
         HighlightPage();
     }
 
@@ -62,7 +112,7 @@ public partial class MainWindow : FluentWindow
         if (!_navigated)
         {
             _navigated = true;
-            RootNavigation.Navigate(App.StartPage ?? typeof(HomePage));
+            Navigate(App.StartPage ?? typeof(HomePage));
         }
 
         string? problem = MonitorBridge.EnsureMonitorStarted();
@@ -81,7 +131,7 @@ public partial class MainWindow : FluentWindow
     {
         if (page != null)
         {
-            if (_navigated) Dispatcher.BeginInvoke(() => RootNavigation.Navigate(page));
+            if (_navigated) Dispatcher.BeginInvoke(() => Navigate(page));
             else App.StartPage = page;  // first show: Window_Loaded opens it
         }
         Show();

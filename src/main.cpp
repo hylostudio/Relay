@@ -35,6 +35,9 @@ constexpr DWORD POLL_INTERVAL_MS = 60 * 1000;
 constexpr DWORD SLEEP_POLL_INTERVAL_MS = 20 * 1000;  // while a device sleeps: notice its return sooner
 constexpr int LOW_BATTERY = 15;
 constexpr UINT PLACEHOLDER_ID = 1;
+constexpr UINT MIXER_ID = 2;
+bool mixerAdded = false;
+DWORD mixerLocation = 1;
 
 enum MenuId : UINT {
     ID_OPEN_MANAGER = 99, ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_MODE_WIDGET, ID_MODE_TRAY,
@@ -160,6 +163,7 @@ void LoadDisplayOptions() {
     g_showOffline = widget::Setting(L"ShowDisconnected", 0) != 0;
     g_dimSleeping = widget::Setting(L"DimSleeping", 1) != 0;
     g_trayGlyph = widget::Setting(L"TrayGlyph", 0) != 0;
+    mixerLocation = widget::Setting(L"WidgetMixer", 1);
     widget::ReloadStyle();
 }
 
@@ -251,11 +255,11 @@ void SetAutostart(bool on) {
 
 struct Rgb { BYTE r, g, b; };
 
-HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barColor, bool dim) {
+HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barColor, bool dim, bool mixer = false) {
     HWND taskbar = FindWindowW(L"Shell_TrayWnd", nullptr);
     UINT dpi = taskbar ? GetDpiForWindow(taskbar) : 0;
     const int S = GetSystemMetricsForDpi(SM_CXSMICON, dpi ? dpi : GetDpiForSystem());
-    const int barH = std::max(2, S / 8);
+    const int barH = mixer ? 0 : std::max(2, S / 8);
     const int textH = S - barH - 1;
 
     HDC dc = CreateCompatibleDC(nullptr);
@@ -279,7 +283,7 @@ HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barCol
     int bx0 = 0, by0 = 0, bx1 = -1, by1 = -1;
     for (int fh = textH * 2; fh >= 6; fh--) {
         HFONT f = CreateFontW(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                              ANTIALIASED_QUALITY, DEFAULT_PITCH, g_trayGlyph ? L"Segoe MDL2 Assets" : L"Segoe UI");
+                              ANTIALIASED_QUALITY, DEFAULT_PITCH, (mixer || g_trayGlyph) ? L"Segoe MDL2 Assets" : L"Segoe UI");
         HGDIOBJ oldF = SelectObject(dc, f);
         SetTextCharacterExtra(dc, text.size() >= 3 ? -1 : 0);
         memset(sbits, 0, (size_t)W * H * 4);
@@ -555,6 +559,17 @@ void TrayDelete(UINT uid) {
     Shell_NotifyIconW(NIM_DELETE, &nid);
 }
 
+void UpdateMixerTray(bool refresh = false) {
+    bool want = mixerLocation == 2 || (mixerLocation == 1 && !g_useWidget);
+    if (!want && mixerAdded) { TrayDelete(MIXER_ID); mixerAdded = false; }
+    if (!want || (mixerAdded && !refresh)) return;
+    auto icon = RenderIcon(L"\xE9E9", -1, Foreground(), Foreground(), false, true);
+    if (!icon) return;
+    TrayCall(mixerAdded ? NIM_MODIFY : NIM_ADD, MIXER_ID, icon, L"Relay · App volumes");
+    DestroyIcon(icon);
+    mixerAdded = true;
+}
+
 void UpdatePlaceholder() {
     // Empty battery state belongs to the taskbar widget, never a notification-area icon.
     if (g_placeholder) { TrayDelete(PLACEHOLDER_ID); g_placeholder = false; }
@@ -707,6 +722,7 @@ void Reconcile() {
     bool use = alive || pending;
     bool changed = use != g_useWidget;
     g_useWidget = use;
+    UpdateMixerTray();
     if (changed) {
         for (auto& [k, e] : g_entries) ApplyEntry(e);
         UpdatePlaceholder();
@@ -1016,6 +1032,7 @@ void ReloadSettings() {
 }
 
 void OnExplorerRestarted() {
+    mixerAdded = false;
     widget::Destroy();
     ULONGLONG now = GetTickCount64();
     g_widgetNotBefore = now + 4000;
@@ -1074,6 +1091,12 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             ReloadSettings();
             return 0;
         case WM_TRAY:
+            if (HIWORD(lp) == MIXER_ID) {
+                if (LOWORD(lp) == WM_CONTEXTMENU) ManagerAction(L"Local\\RelayManagerAudioMenu", L"--audio-menu");
+                else if (LOWORD(lp) == NIN_SELECT || LOWORD(lp) == NIN_KEYSELECT)
+                    ManagerAction(L"Local\\RelayManagerMixer", L"--mixer");
+                return 0;
+            }
             switch (LOWORD(lp)) {
                 case WM_CONTEXTMENU: ShowMenu(); break;
                 case NIN_SELECT:
@@ -1122,7 +1145,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_SETTINGCHANGE:
             if (lp && !lstrcmpW((LPCWSTR)lp, L"ImmersiveColorSet")) {
                 bool light = ReadLightTaskbar();
-                if (light != g_lightTaskbar) { g_lightTaskbar = light; ApplyMenuTheme(light); RedrawAll(); widget::SetLightTheme(light); }
+                if (light != g_lightTaskbar) { g_lightTaskbar = light; ApplyMenuTheme(light); RedrawAll(); UpdateMixerTray(true); widget::SetLightTheme(light); }
             }
             return 0;
         case WM_DESTROY:
@@ -1135,6 +1158,7 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (e.added) TrayDelete(e.uid);
                 if (e.icon) DestroyIcon(e.icon);
             }
+            if (mixerAdded) TrayDelete(MIXER_ID);
             if (g_placeholder) TrayDelete(PLACEHOLDER_ID);
             PostQuitMessage(0);
             return 0;

@@ -23,6 +23,7 @@ public partial class SettingsPage : Page
 
     private static int? _requested;
     private static SettingsPage? _active;
+    public static Type Experiments() => OpenSection(7);
     public static Type AudioPage() => OpenSection(3);
     public static Type ShortcutPage() => OpenSection(4);
     public static Type BatteryPage() => OpenSection(2);
@@ -40,11 +41,9 @@ public partial class SettingsPage : Page
     private void SelectCategory(int index)
     {
         for (int i = 0; i < Sections.Children.Count; i++)
-        {
             Sections.Children[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
-            ((Wpf.Ui.Controls.Button)Categories.Children[i]).Appearance =
-                i == index ? ControlAppearance.Primary : ControlAppearance.Secondary;
-        }
+        foreach (Wpf.Ui.Controls.Button button in Categories.Children)
+            button.Appearance = button.Tag as string == index.ToString() ? ControlAppearance.Primary : ControlAppearance.Secondary;
     }
 
     private void NavigationChanged(object sender, RoutedEventArgs e)
@@ -176,6 +175,15 @@ public partial class SettingsPage : Page
         Select(LanguageCombo, s.Language ?? "");
         Select(ThemeCombo, s.Theme);
         Select(BackdropCombo, s.Backdrop);
+        Select(QuickPanelMaterial, s.QuickPanelMaterial);
+        Select(HistoryMaterial, s.HistoryMaterial);
+        Smart.IsChecked = s.SmartAlerts;
+        Extended.IsChecked = TaskbarSettings.Flag("ExtendedHid");
+        PlateSwitch.IsChecked = TaskbarSettings.BackgroundPlate;
+        PlateColour.SelectedIndex = Math.Clamp(TaskbarSettings.Get("PlateColour", 0), 0, 4);
+        PlateOpacity.Value = TaskbarSettings.Get("PlateOpacity", 95);
+        PlateRadius.Value = TaskbarSettings.Get("PlateRadius", 6);
+        UpdatePlateLabels();
         Select(RefreshCombo, s.RefreshSeconds.ToString());
         SystemAccentSwitch.IsChecked = string.IsNullOrWhiteSpace(s.AccentColor);
         _active = this;
@@ -203,6 +211,60 @@ public partial class SettingsPage : Page
     {
         var s = AppState.Current.Settings;
         AccentText.Text = string.IsNullOrWhiteSpace(s.AccentColor) ? "Matches your Windows accent colour" : $"Custom · {s.AccentColor}";
+    }
+
+    private void ExperimentalLighting(object sender, RoutedEventArgs e) =>
+        AppState.Current.Navigate(DeviceSettingsPage.PrepareLighting());
+
+    private void ExperimentChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (sender == Extended)
+        {
+            TaskbarSettings.Set("ExtendedHid", Extended.IsChecked == true ? 1 : 0);
+            TaskbarSettings.Commit();
+            MonitorBridge.RequestRefresh();
+            return;
+        }
+        AppState.Current.Settings.SmartAlerts = Smart.IsChecked == true;
+        AppState.Current.Save();
+        Flyouts.FlyoutService.Instance.ApplySettings();
+    }
+
+    private void UpdatePlateLabels()
+    {
+        PlateSample.Background = TaskbarSettings.PlateBrush(PlateSwitch.IsChecked == true,
+            PlateColour.SelectedIndex, (int)PlateOpacity.Value);
+        PlateSample.CornerRadius = new CornerRadius(PlateRadius.Value);
+        PlateSampleText.Foreground = TaskbarSettings.PlateText(PlateSwitch.IsChecked == true,
+            PlateColour.SelectedIndex, (int)PlateOpacity.Value);
+        OpacityLabel.Text = $"{Loc.T("Opacity")} · {PlateOpacity.Value:0}%";
+        RadiusLabel.Text = $"{Loc.T("Corner radius")} · {PlateRadius.Value:0} px";
+    }
+
+    private void PlateChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        UpdatePlateLabels();
+        TaskbarSettings.BackgroundPlate = PlateSwitch.IsChecked == true;
+        TaskbarSettings.Set("PlateColour", PlateColour.SelectedIndex);
+        TaskbarSettings.Set("PlateOpacity", (int)PlateOpacity.Value);
+        TaskbarSettings.Set("PlateRadius", (int)PlateRadius.Value);
+        TaskbarSettings.Commit();
+    }
+
+    private void PanelChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var s = AppState.Current.Settings;
+        s.QuickPanelMaterial = TagOf(QuickPanelMaterial);
+        s.HistoryMaterial = TagOf(HistoryMaterial);
+        AppState.Current.Save();
+        foreach (Window window in Application.Current.Windows)
+        {
+            if (window is Shell.QuickPanel panel) ThemeService.ApplyPanel(panel, s.QuickPanelMaterial);
+            if (window is Shell.HistoryWindow chart) ThemeService.ApplyPanel(chart, s.HistoryMaterial);
+        }
     }
 
     private void Appearance_Changed(object sender, SelectionChangedEventArgs e)

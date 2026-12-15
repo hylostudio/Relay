@@ -10,9 +10,9 @@
     <RootNamespace>Relay.Manager</RootNamespace>
     <Product>Relay</Product>
     <Company>Relay contributors</Company>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
-    <FileVersion>1.4.0.0</FileVersion>
+    <Version>1.4.1</Version>
+    <AssemblyVersion>1.4.1.0</AssemblyVersion>
+    <FileVersion>1.4.1.0</FileVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\res\app.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
@@ -31,6 +31,7 @@
 
   <!-- Interface languages (English text -> translation), loaded by Services/Loc.cs. -->
   <ItemGroup>
+    <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="Relay.Changelog"/>
     <EmbeddedResource Include="Localization\*.json" LogicalName="Relay.Manager.Localization.%(Filename).json" />
   </ItemGroup>
 

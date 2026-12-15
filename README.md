@@ -25,9 +25,7 @@ Open Relay.exe, choose the features you want and click the tray icon for the qui
 | Flyouts | Set the default warning level, follow-up alerts, full-charge alerts and notification position |
 | Settings | Choose top or side navigation, audio devices, shortcuts, history and updates |
 
-See [supported devices](docs/devices.md) and [the 1.4 guide](docs/relay-1.4.md). Report problems or request device support in [Issues](https://github.com/hylostudio/Relay/issues).
-
-Thanks to **krisgfx9** for the [volume mixer](https://github.com/krisgfx9/krispy-taskbar-volume-mixer) and [battery monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) design references. Relay uses its own WPF controls and Windows Core Audio integration.
+See [supported devices](docs/devices.md) and report problems or request device support in [Issues](https://github.com/hylostudio/Relay/issues).
 
 ## Build
 
@@ -37,7 +35,7 @@ Requires Python 3.10+, Visual Studio C++ Build Tools, a Windows SDK, .NET 10 SDK
 python build.py
 ```
 
-Output is in `dist/`. Use `--fast` for faster publishing or `--no-installer` for portable builds. The portable package includes `Install.bat` and `Uninstall.bat` for optional per-user installation.
+Output is in `dist/`. Use `--fast` for faster publishing or `--no-installer` for portable builds.
 
 ## Documentation
 

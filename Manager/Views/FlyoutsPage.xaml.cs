@@ -20,7 +20,6 @@ public partial class FlyoutsPage : Page
     {
         var s = AppState.Current.Settings;
         _loading = true;
-        Smart.IsChecked = s.SmartAlerts;
         Repeat.IsChecked = s.WarnAgain;
         Charging.IsChecked = s.NotifyCharging;
         Full.IsChecked = s.NotifyFull;
@@ -56,7 +55,6 @@ public partial class FlyoutsPage : Page
     {
         if (_loading) return;
         var s = AppState.Current.Settings;
-        s.SmartAlerts = Smart.IsChecked == true;
         s.WarnAgain = Repeat.IsChecked == true;
         s.NotifyCharging = Charging.IsChecked == true;
         s.NotifyFull = Full.IsChecked == true;
@@ -72,6 +70,8 @@ public partial class FlyoutsPage : Page
         FlyoutService.Instance.ApplySettings();
         UpdateTexts();
     }
+
+    private void Experiments(object sender, RoutedEventArgs e) => AppState.Current.Navigate(SettingsPage.Experiments());
 
     private void ResetLevels(object sender, RoutedEventArgs e)
     {

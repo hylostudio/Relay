@@ -8,7 +8,7 @@ using Relay.Manager.Services;
 
 namespace Relay.Manager.Shell;
 
-public partial class HistoryWindow : Window
+public partial class HistoryWindow : Wpf.Ui.Controls.FluentWindow
 {
     private readonly string _id;
     private BatteryPoint[] _points = [];
@@ -31,6 +31,8 @@ public partial class HistoryWindow : Window
     {
         _id = device.Id;
         InitializeComponent();
+        ThemeService.ApplyPanel(this, AppState.Current.Settings.HistoryMaterial);
+        SourceInitialized += (_, _) => ThemeService.ApplyPanel(this, AppState.Current.Settings.HistoryMaterial);
         string[] labels = ["Latest", "Lowest", "Highest", "Change", "Readings"];
         for (int i = 0; i < labels.Length; i++)
         {

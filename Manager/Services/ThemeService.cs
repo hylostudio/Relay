@@ -9,7 +9,23 @@ namespace Relay.Manager.Services;
 /// <summary>Applies the Fluent theme, backdrop (Mica / Mica Alt / Acrylic) and accent colour.</summary>
 public static class ThemeService
 {
-    public static WindowBackdropType Backdrop(ManagerSettings s) => s.Backdrop switch
+    public static WindowBackdropType Backdrop(ManagerSettings s) => Material(s.Backdrop);
+
+    public static WindowBackdropType PanelMaterial(string choice) => !SystemBackdropSupported
+        ? WindowBackdropType.None
+        : choice == "App" ? Backdrop(AppState.Current.Settings) : Material(choice);
+
+    public static void ApplyPanel(FluentWindow window, string choice)
+    {
+        window.WindowBackdropType = PanelMaterial(choice);
+        if (window.WindowBackdropType == WindowBackdropType.None)
+            window.SetResourceReference(Window.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+        else window.ClearValue(Window.BackgroundProperty);
+        if (new System.Windows.Interop.WindowInteropHelper(window).Handle != IntPtr.Zero)
+            WindowBackgroundManager.UpdateBackground(window, Resolve(AppState.Current.Settings.Theme), window.WindowBackdropType);
+    }
+
+    private static WindowBackdropType Material(string material) => material switch
     {
         "Acrylic" => WindowBackdropType.Acrylic,
         "Tabbed" => WindowBackdropType.Tabbed,
@@ -46,6 +62,8 @@ public static class ThemeService
                 if (s.Theme == "System") SystemThemeWatcher.Watch(fw, backdrop, updateAccents: !customAccent);
                 else SystemThemeWatcher.UnWatch(fw);
             }
+            else if (fw is Shell.QuickPanel) ApplyPanel(fw, s.QuickPanelMaterial);
+            else if (fw is Shell.HistoryWindow) ApplyPanel(fw, s.HistoryMaterial);
             else if (new System.Windows.Interop.WindowInteropHelper(fw).Handle != IntPtr.Zero)
             {
                 // Quick panel and other pop-ups keep their own material (acrylic); only follow light/dark.

@@ -90,6 +90,8 @@ public sealed class ManagerSettings
     // Appearance
     public string Theme { get; set; } = "System";        // System, Light, Dark
     public string Language { get; set; } = "";           // "" = Windows' display language; en, hu, de, pl, ja
+    public string QuickPanelMaterial { get; set; } = "App";
+    public string HistoryMaterial { get; set; } = "None";
     public string Backdrop { get; set; } = "Mica";        // Mica, Tabbed (Mica Alt), Acrylic, None
     public string AccentColor { get; set; } = "";         // empty = Windows accent colour
     public bool RememberVolumes { get; set; }

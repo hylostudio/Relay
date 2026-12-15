@@ -14,6 +14,7 @@
             <ui:Button Content="Audio" Tag="3" Click="ChooseCategory" Margin="0,0,6,6"/>
             <ui:Button Content="Shortcuts" Tag="4" Click="ChooseCategory" Margin="0,0,6,6"/>
             <ui:Button Content="Updates" Tag="5" Click="ChooseCategory" Margin="0,0,6,6"/>
+            <ui:Button Content="Experimental" Tag="7" Click="ChooseCategory" Margin="0,0,6,6"/>
             <ui:Button Content="Data" Tag="6" Click="ChooseCategory" Margin="0,0,6,6"/>
         </WrapPanel>
         <Grid x:Name="Sections">
@@ -56,7 +57,7 @@
             <StackPanel Visibility="Collapsed">
                 <TextBlock Text="Appearance" Style="{StaticResource SectionHeader}" />
                 <ui:CardControl Icon="{ui:SymbolIcon Apps24}" Margin="0,0,0,4">
-                    <ui:CardControl.Header><TextBlock Text="Top navigation (icons only)" Style="{StaticResource CardTitle}"/></ui:CardControl.Header>
+                    <ui:CardControl.Header><TextBlock Text="Top navigation" Style="{StaticResource CardTitle}"/></ui:CardControl.Header>
                     <ui:ToggleSwitch x:Name="TopSwitch" Click="NavigationChanged"/>
                 </ui:CardControl>
                 <ui:CardControl Icon="{ui:SymbolIcon LocalLanguage24}">
@@ -98,6 +99,49 @@
                         <ComboBoxItem Content="Solid" Tag="None" />
                     </ComboBox>
                 </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Window24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header><TextBlock Text="Quick panel material" Style="{StaticResource CardTitle}"/></ui:CardControl.Header>
+                    <ComboBox x:Name="QuickPanelMaterial" Width="180" SelectionChanged="PanelChanged">
+                        <ComboBoxItem Content="Match app" Tag="App"/>
+                        <ComboBoxItem Content="Mica" Tag="Mica"/>
+                        <ComboBoxItem Content="Mica Alt" Tag="Tabbed"/>
+                        <ComboBoxItem Content="Acrylic" Tag="Acrylic"/>
+                        <ComboBoxItem Content="Solid" Tag="None"/>
+                    </ComboBox>
+                </ui:CardControl>
+                <ui:CardControl Icon="{ui:SymbolIcon Window24}" Margin="0,4,0,0">
+                    <ui:CardControl.Header><TextBlock Text="Battery history material" Style="{StaticResource CardTitle}"/></ui:CardControl.Header>
+                    <ComboBox x:Name="HistoryMaterial" Width="180" SelectionChanged="PanelChanged">
+                        <ComboBoxItem Content="Match app" Tag="App"/>
+                        <ComboBoxItem Content="Mica" Tag="Mica"/>
+                        <ComboBoxItem Content="Mica Alt" Tag="Tabbed"/>
+                        <ComboBoxItem Content="Acrylic" Tag="Acrylic"/>
+                        <ComboBoxItem Content="Solid" Tag="None"/>
+                    </ComboBox>
+                </ui:CardControl>
+                <ui:CardExpander Icon="{ui:SymbolIcon ColorBackground24}" Margin="0,4,0,0">
+                    <ui:CardExpander.Header><TextBlock Text="Battery widget background" Style="{StaticResource CardTitle}"/></ui:CardExpander.Header>
+                    <StackPanel>
+                        <Border Background="{DynamicResource SolidBackgroundFillColorBaseAltBrush}" CornerRadius="7" Padding="12" Margin="0,0,0,8">
+                            <Border x:Name="PlateSample" HorizontalAlignment="Center" Padding="12,7">
+                                <TextBlock x:Name="PlateSampleText" Text="71%      ·      20%"/>
+                            </Border>
+                        </Border>
+                        <CheckBox x:Name="PlateSwitch" Content="Show background" Click="PlateChanged"/>
+                        <TextBlock Text="Colour" Margin="0,8,0,4"/>
+                        <ComboBox x:Name="PlateColour" SelectionChanged="PlateChanged">
+                            <ComboBoxItem Content="Automatic"/>
+                            <ComboBoxItem Content="Graphite"/>
+                            <ComboBoxItem Content="Midnight blue"/>
+                            <ComboBoxItem Content="Forest"/>
+                            <ComboBoxItem Content="Plum"/>
+                        </ComboBox>
+                        <TextBlock x:Name="OpacityLabel" Margin="0,10,0,0"/>
+                        <Slider x:Name="PlateOpacity" Minimum="10" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="PlateChanged"/>
+                        <TextBlock x:Name="RadiusLabel" Margin="0,10,0,0"/>
+                        <Slider x:Name="PlateRadius" Minimum="0" Maximum="16" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="PlateChanged"/>
+                    </StackPanel>
+                </ui:CardExpander>
                 <ui:CardExpander Icon="{ui:SymbolIcon Color24}" Margin="0,4,0,0">
                     <ui:CardExpander.Header>
                         <Grid>
@@ -221,6 +265,19 @@
                     </ui:CardControl.Header>
                     <ui:Button Content="Reset" Appearance="Danger" Click="ResetLighting_Click" />
                 </ui:CardControl>
+            </StackPanel>
+            <StackPanel Visibility="Collapsed">
+                <TextBlock Text="Experimental" Style="{StaticResource SectionHeader}"/>
+                <Border Style="{StaticResource Surface}">
+                    <StackPanel>
+                        <CheckBox x:Name="Smart" Content="Smart Battery Alerts" Click="ExperimentChanged"/>
+                        <TextBlock Text="Use separate warning levels for each device. Adjust follow-up alerts in Flyouts." Style="{StaticResource CardDescription}" Margin="28,2,0,12"/>
+                        <CheckBox x:Name="Extended" Content="Additional battery detection" Click="ExperimentChanged"/>
+                        <TextBlock Text="Try additional HID battery fields and USB power devices. Some readings may be inaccurate." Style="{StaticResource CardDescription}" Margin="28,2,0,12"/>
+                        <ui:Button Content="Device-specific lighting controls" Click="ExperimentalLighting" HorizontalAlignment="Left"/>
+                        <TextBlock Text="Experimental lighting requires permission for each supported device." Style="{StaticResource CardDescription}" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Grid>
     </StackPanel>

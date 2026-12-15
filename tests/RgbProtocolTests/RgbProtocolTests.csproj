@@ -13,7 +13,7 @@
   <ItemGroup>
     <Compile Include="..\..\Manager\Rgb\**\*.cs" Link="Rgb\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\Manager\Mice\Compx\*.cs" Link="Mice\%(Filename)%(Extension)" />
-    <Compile Include="..\..\Manager\Services\ReleaseInfo.cs;..\..\Manager\Services\BatterySeries.cs" />
+    <Compile Include="..\..\Manager\Services\ReleaseHistory.cs;..\..\Manager\Services\ReleaseInfo.cs;..\..\Manager\Services\BatterySeries.cs" />
     <Compile Include="..\..\Manager\Models\Snapshots.cs;..\..\Manager\Services\DeviceEventTracker.cs;..\..\Manager\Services\DeviceCategory.cs;..\..\Manager\Services\Macros\MacroModel.cs;..\..\Manager\Models\KnownDevices.cs;..\..\Manager\Services\DiagnosticsModel.cs;..\..\Manager\Services\Audio\AudioIds.cs" />
   </ItemGroup>
 </Project>

@@ -68,8 +68,10 @@ struct DisplayStyle {
     DWORD mode;
     bool percent, brands, connection, compact, animate, mirror, hideEmpty;
     bool mic, output, mixer;
+    int colour, opacity, radius;
 } style{};
-bool AudioEnabled() { return style.mic || style.output || style.mixer; }
+bool StripVisible() { return !g_items.empty() || !style.hideEmpty || style.mic || style.output; }
+bool LightPlate() { return g_light && (!g_background || !style.colour || style.opacity < 50); }
 std::map<HWND, std::vector<widget::AudioHit>> audioHits;
 widget::Action AudioAction(HWND window, int x) {
     return widget::HitTest(audioHits[window], x);
@@ -304,12 +306,12 @@ struct Piece { Mask m; Rgb color; int alpha; int gapAfter; };
 Rgb Brand(unsigned short vid, Rgb fallback) {
     if (!style.brands) return fallback;
     switch (vid) {
-        case 0x1532: return g_light ? Rgb{0,118,20} : Rgb{68,214,44};
-        case 0x046D: return g_light ? Rgb{0,98,164} : Rgb{40,193,248};
-        case 0x1038: return g_light ? Rgb{166,67,0} : Rgb{255,142,72};
-        case 0x1B1C: return g_light ? Rgb{130,99,0} : Rgb{255,211,45};
-        case 0x3554: return g_light ? Rgb{0,111,113} : Rgb{99,221,210};
-        case 0x054C: return g_light ? Rgb{20,74,176} : Rgb{133,179,255};
+        case 0x1532: return LightPlate() ? Rgb{0,118,20} : Rgb{68,214,44};
+        case 0x046D: return LightPlate() ? Rgb{0,98,164} : Rgb{40,193,248};
+        case 0x1038: return LightPlate() ? Rgb{166,67,0} : Rgb{255,142,72};
+        case 0x1B1C: return LightPlate() ? Rgb{130,99,0} : Rgb{255,211,45};
+        case 0x3554: return LightPlate() ? Rgb{0,111,113} : Rgb{99,221,210};
+        case 0x054C: return LightPlate() ? Rgb{20,74,176} : Rgb{133,179,255};
         default: return fallback;
     }
 }
@@ -359,9 +361,9 @@ Mask CompactIcon(const Mask& icon, const Mask& level) {
 }
 
 std::vector<Piece> Layout(HWND target, int& width, int barWidth) {
-    Rgb fg = g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 };
-    Rgb red = g_light ? Rgb{ 196, 30, 40 } : Rgb{ 255, 90, 90 };
-    Rgb charge = g_light ? Rgb{ 0, 112, 67 } : Rgb{ 116, 224, 169 };
+    Rgb fg = LightPlate() ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 };
+    Rgb red = LightPlate() ? Rgb{ 196, 30, 40 } : Rgb{ 255, 90, 90 };
+    Rgb charge = LightPlate() ? Rgb{ 0, 112, 67 } : Rgb{ 116, 224, 169 };
     HFONT icons = MakeFont(Px(16), FW_NORMAL, L"Segoe Fluent Icons", L"Segoe MDL2 Assets");
     HFONT bolt = MakeFont(Px(11), FW_NORMAL, L"Segoe Fluent Icons", L"Segoe MDL2 Assets");
     HFONT text = MakeFont(Px(12), FW_NORMAL, L"Segoe UI", L"Segoe UI");
@@ -370,7 +372,7 @@ std::vector<Piece> Layout(HWND target, int& width, int barWidth) {
     bool compact = style.compact && int(g_items.size()) * Px(78) > barWidth / 3;
     DWORD mode = compact ? 2 : style.mode;
     g_itemEnds.clear(); int itemX = Px(8);
-    if (g_items.empty() && !AudioEnabled()) out.push_back({ RenderMask(std::wstring(1, kBatteryUnknown), icons), fg, 110, 0 });
+    if (g_items.empty() && !style.mic && !style.output) out.push_back({ RenderMask(std::wstring(1, kBatteryUnknown), icons), fg, 110, 0 });
     for (size_t i = 0; i < g_items.size(); i++) {
         const auto& it = g_items[i];
         size_t first = out.size();
@@ -426,7 +428,6 @@ std::vector<Piece> Layout(HWND target, int& width, int barWidth) {
     };
     if (style.mic) addButton(0xE720, widget::MuteMic);
     if (style.output) addButton(0xE767, widget::MuteOutput);
-    if (style.mixer) addButton(0xE9E9, widget::Mixer);
     DeleteObject(icons);
     DeleteObject(bolt);
     DeleteObject(text);
@@ -442,9 +443,17 @@ int TaskbarHeight() {
     return bar.bottom - bar.top;
 }
 
-SIZE RenderStrip(HWND target, int H, int barWidth) {
+SIZE RenderStrip(HWND target, int H, int barWidth, bool mixer = false) {
     int W = 0;
-    auto pieces = Layout(target, W, barWidth);
+    std::vector<Piece> pieces;
+    if (mixer) {
+        HFONT font = MakeFont(Px(16), FW_NORMAL, L"Segoe Fluent Icons", L"Segoe MDL2 Assets");
+        auto mask = RenderMask(L"\xE9E9", font);
+        DeleteObject(font);
+        W = mask.w + 2 * Px(8);
+        pieces.push_back({std::move(mask), g_light ? Rgb{0,0,0} : Rgb{255,255,255}, 255, 0});
+        audioHits[target] = {{0, W, widget::Mixer}};
+    } else pieces = Layout(target, W, barWidth);
     if (W <= 0 || H <= 0 || H > barWidth) return {};
     Canvas cv(W, H);
 
@@ -459,8 +468,12 @@ SIZE RenderStrip(HWND target, int H, int barWidth) {
                 if (dx * dx + dy * dy <= r * r) cv.Blend(x, y, c, a);
             }
     };
-    if (g_background) roundRect(Px(4), Px(6), g_light ? Rgb{ 243, 243, 243 } : Rgb{ 32, 32, 32 }, 240);
-    if (g_hover) roundRect(Px(4), Px(4), g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }, g_light ? 20 : 26);
+    if (!mixer && g_background) {
+        Rgb colours[] = {g_light ? Rgb{243,243,243} : Rgb{32,32,32}, {42,44,48}, {20,35,65}, {22,54,46}, {58,31,60}};
+        roundRect(Px(4), std::min(Px(style.radius), std::max(0, (H - Px(8))/2)),
+                  colours[style.colour], style.opacity * 255 / 100);
+    }
+    if (!mixer && g_hover) roundRect(Px(4), Px(4), g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }, g_light ? 20 : 26);
 
     int x = Px(8);
     for (auto& p : pieces) {
@@ -487,6 +500,51 @@ SIZE RenderStrip(HWND target, int H, int barWidth) {
     DeleteDC(mem);
     ReleaseDC(nullptr, screen);
     return { W, H };
+}
+
+// App volumes has its own hit target and background, even with no visible batteries.
+struct MixerButton {
+    HWND window{};
+    SIZE size{};
+    int dpi{};
+    bool light{};
+};
+std::map<HWND, MixerButton> mixers;
+
+void RemoveMixer(HWND strip) {
+    auto it = mixers.find(strip);
+    if (it == mixers.end()) return;
+    audioHits.erase(it->second.window);
+    DestroyWindow(it->second.window);
+    mixers.erase(it);
+}
+
+void HidePair(HWND strip) {
+    if (!strip) return;
+    ShowWindow(strip, SW_HIDE);
+    auto it = mixers.find(strip);
+    if (it != mixers.end()) ShowWindow(it->second.window, SW_HIDE);
+}
+
+// Return the space reserved between the strip and the notification area.
+int PlaceMixer(HWND strip, int edge, int y, int height, int dpi, bool rtl) {
+    if (!style.mixer) { RemoveMixer(strip); return 0; }
+    auto& button = mixers[strip];
+    if (!button.window) {
+        button.window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+            kClass, L"App volumes", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (!button.window) return 0;
+    }
+    if (button.dpi != dpi || button.size.cy != height || button.light != g_light) {
+        renderDpi = dpi;
+        button.size = RenderStrip(button.window, height, height * 2, true);
+        renderDpi = 0;
+        button.dpi = dpi;
+        button.light = g_light;
+    }
+    SetWindowPos(button.window, HWND_TOPMOST, rtl ? edge : edge - button.size.cx, y,
+        button.size.cx, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    return button.size.cx + MulDiv(5, dpi, 96);
 }
 
 void Paint() {
@@ -577,6 +635,7 @@ void SyncMirrors() {
     }
     for (auto it = mirrors.begin(); it != mirrors.end();) {
         if (std::find(bars.begin(), bars.end(), it->first) != bars.end()) { ++it; continue; }
+        RemoveMixer(it->second.window);
         audioHits.erase(it->second.window);
         DestroyWindow(it->second.window);
         it = mirrors.erase(it);
@@ -592,8 +651,8 @@ void SyncMirrors() {
         int height = bounds.bottom - bounds.top, width = bounds.right - bounds.left;
         if (!IsWindowVisible(bar) || height >= width || height <= 0 ||
             (visible.bottom - visible.top) * 2 < height || FullscreenOnMonitor(mon) ||
-            TaskSwitcherActive() || (style.hideEmpty && g_items.empty() && !AudioEnabled())) {
-            if (copy.window) ShowWindow(copy.window, SW_HIDE);
+            TaskSwitcherActive() || (!StripVisible() && !style.mixer)) {
+            HidePair(copy.window);
             continue;
         }
         if (!copy.window) {
@@ -613,7 +672,9 @@ void SyncMirrors() {
             copy.generation = paintGeneration;
         }
         int inset = MulDiv(100 + int(widget::Setting(L"TaskbarOffset", 0)), dpi, 96);
-        int x = bounds.right - inset - copy.size.cx;
+        int gap = PlaceMixer(copy.window, bounds.right - inset, bounds.top, height, dpi, false);
+        if (!StripVisible()) { ShowWindow(copy.window, SW_HIDE); continue; }
+        int x = bounds.right - inset - copy.size.cx - gap;
         SetWindowPos(copy.window, HWND_TOPMOST, std::max(int(bounds.left), x), bounds.top,
             copy.size.cx, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
@@ -634,16 +695,16 @@ void Sync(bool forceRaise) {
     IntersectRect(&onScreen, &bar, &mi.rcMonitor);
     int barH = bar.bottom - bar.top;
     // Auto-hidden taskbar slides off screen; a fullscreen app hides it under itself.
-    bool show = !(style.hideEmpty && g_items.empty() && !AudioEnabled()) && IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
+    bool show = !(!StripVisible() && !style.mixer) && IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
                 !FullscreenOnMonitor(mon) && !TaskSwitcherActive();
     if (!show) {
-        if (IsWindowVisible(g_wnd)) ShowWindow(g_wnd, SW_HIDE);
+        HidePair(g_wnd);
         g_lastRect = {};
         return;
     }
 
     HWND tray = FindWindowExW(g_taskbar, nullptr, L"TrayNotifyWnd", nullptr);
-    if (!tray) return;
+    if (!tray) { HidePair(g_wnd); return; }
     RECT tr{};
     GetWindowRect(tray, &tr);
     // Right-to-left Windows (Hebrew, Arabic) mirrors the taskbar: the tray is on the left and we
@@ -669,6 +730,10 @@ void Sync(bool forceRaise) {
     if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Relay", L"TaskbarOffset", RRF_RT_REG_DWORD, nullptr,
                      &customOffset, &sz) == ERROR_SUCCESS)
         x += rtl ? Px((int)customOffset) : -Px((int)customOffset);
+
+    int gap = PlaceMixer(g_wnd, rtl ? x : x + g_size.cx, bar.top, barH, Dpi(), rtl);
+    if (!StripVisible()) { ShowWindow(g_wnd, SW_HIDE); return; }
+    x += rtl ? gap : -gap;
 
     // Windows 10: Explorer re-expands the task buttons on its own layout passes; narrow them again.
     // SWP_ASYNCWINDOWPOS posts the request instead of waiting for Explorer to process it.
@@ -699,8 +764,8 @@ void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, L
         return;
     if (event == EVENT_SYSTEM_SWITCHSTART) {
         g_switching = true;
-        ShowWindow(g_wnd, SW_HIDE);
-        for (auto& pair : mirrors) if (pair.second.window) ShowWindow(pair.second.window, SW_HIDE);
+        HidePair(g_wnd);
+        for (auto& pair : mirrors) HidePair(pair.second.window);
     }
     if (event == EVENT_SYSTEM_SWITCHEND) g_switching = false;
     if (!g_syncPosted) {
@@ -806,7 +871,10 @@ void ReloadStyle() {
         Setting(L"BrandColors", 0) != 0, Setting(L"ConnectionIcons", 0) != 0,
         Setting(L"CompactRings", 1) != 0, Setting(L"AnimateCharge", 0) != 0,
         Setting(L"AllMonitors", 0) != 0, Setting(L"HideEmpty", 1) != 0,
-        Setting(L"WidgetMic", 1) != 0, Setting(L"WidgetOutput", 1) != 0, Setting(L"WidgetMixer", 1) != 0 };
+        Setting(L"WidgetMic", 1) != 0, Setting(L"WidgetOutput", 1) != 0, Setting(L"WidgetMixer", 1) == 1,
+        int(std::min<DWORD>(4, Setting(L"PlateColour", 0))),
+        int(std::clamp<DWORD>(Setting(L"PlateOpacity", 95), 10, 100)),
+        int(std::min<DWORD>(16, Setting(L"PlateRadius", 6))) };
 }
 
 bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
@@ -879,6 +947,7 @@ bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
 }
 
 void Destroy() {
+    while (!mixers.empty()) RemoveMixer(mixers.begin()->first);
     for (const auto& pair : mirrors) DestroyWindow(pair.second.window);
     mirrors.clear();
     audioHits.clear();

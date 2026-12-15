@@ -20,7 +20,7 @@ public static class UpdateService
 
     static UpdateService()
     {
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("Relay-Updater/1.3");
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd("Relay-Updater/1.4.1");
         Timer.Tick += (_, _) => _ = Check();
     }
 
@@ -55,7 +55,7 @@ public static class UpdateService
         if (!manual && !settings.AutoUpdate) return;
         if (_busy)
         {
-            if (manual) MessageBox.Show("An update check is already running.", "Relay");
+            if (manual) UpdateWindow.Prompt(Loc.T("An update check is already running."));
             return;
         }
         _busy = true;
@@ -73,7 +73,7 @@ public static class UpdateService
             {
                 Available = null;
                 Report(Loc.T("Relay is up to date."));
-                if (manual) MessageBox.Show(Status, "Relay");
+                if (manual) UpdateWindow.Prompt(Status);
                 return;
             }
 
@@ -89,20 +89,18 @@ public static class UpdateService
             }
             if (!installed)
             {
-                if (MessageBox.Show(Status + " Open the release page for the portable ZIP?", "Relay",
-                    MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                if (UpdateWindow.Prompt(Status, "Download the portable ZIP from GitHub.", "View release"))
                     Process.Start(new ProcessStartInfo(release.Page) { UseShellExecute = true });
                 return;
             }
-            if (manual && MessageBox.Show(Status + " Install and restart Relay now?", "Relay",
-                MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (manual && !UpdateWindow.Prompt(Status, "Relay will restart after installation.", "Install update")) return;
             await Install(release, manual);
         }
         catch (Exception ex)
         {
             Log.Error("Update check", ex);
             Report(Loc.T("Update failed") + " · " + ex.Message);
-            if (manual) MessageBox.Show(Status, "Relay");
+            if (manual) UpdateWindow.Prompt(Status);
         }
         finally { _busy = false; }
     }

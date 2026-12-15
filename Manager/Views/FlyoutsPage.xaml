@@ -36,7 +36,7 @@
         <TextBlock Text="Warn when…" Style="{StaticResource SectionHeader}" />
         <Border Style="{StaticResource Surface}" Margin="0,0,0,4">
             <StackPanel>
-                <CheckBox x:Name="Smart" Content="Smart Battery Alerts (experimental)" Click="Changed" />
+                <ui:Button Content="Smart Battery Alerts" Click="Experiments" HorizontalAlignment="Left"/>
                 <TextBlock Text="Set a level for each device in Devices. Warnings reset after charging or a rise of more than 10 points above the threshold." Style="{StaticResource CardDescription}" Margin="28,2,0,8" />
                 <CheckBox x:Name="Repeat" Content="Warn again at 10% and 5%" Click="Changed" />
                 <CheckBox x:Name="Charging" Content="Charging starts" Click="Changed" />

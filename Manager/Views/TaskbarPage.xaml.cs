@@ -18,7 +18,6 @@ public partial class TaskbarPage : Page
     }
 
     private void Tracking(object sender, RoutedEventArgs e) => AppState.Current.Navigate(SettingsPage.BatteryPage());
-    private void Audio(object sender, RoutedEventArgs e) => AppState.Current.Navigate(SettingsPage.AudioPage());
     private void Alerts(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(FlyoutsPage));
     private void Preview(object sender, RoutedEventArgs e) => Shell.ShellHost.Instance.ToggleBattery();
 
@@ -26,14 +25,13 @@ public partial class TaskbarPage : Page
     {
         _loading = true;
         BatteryStyle.SelectedIndex = Math.Clamp(TaskbarSettings.Get("BatteryStyle", 0), 0, 5);
-        var groups = new[] { AudioOptions, AppearanceOptions, VisibilityOptions, DiscoveryOptions };
+        var groups = new[] { AppearanceOptions, VisibilityOptions, DiscoveryOptions };
         foreach (var check in groups.SelectMany(group => group.Children.OfType<CheckBox>()))
         {
             string key = (string)check.Tag;
-            check.IsChecked = TaskbarSettings.Flag(key, key is "WidgetMic" or "WidgetOutput" or "WidgetMixer" or "ShowPercent" or "CompactRings" or "DimSleeping" or "HideEmpty" or "ReadGenericHid");
+            check.IsChecked = TaskbarSettings.Flag(key, key is "ShowPercent" or "CompactRings" or "DimSleeping" or "HideEmpty" or "ReadGenericHid");
         }
         WidgetSwitch.IsChecked = TaskbarSettings.ShowOnTaskbar;
-        PlateSwitch.IsChecked = TaskbarSettings.BackgroundPlate;
         HideSwitch.IsChecked = TaskbarSettings.HideLastKnown;
         OffsetSlider.Value = TaskbarSettings.Offset;
         var s = AppState.Current.Settings;
@@ -66,7 +64,7 @@ public partial class TaskbarPage : Page
         if (_loading || sender is not CheckBox { Tag: string key } option) return;
         TaskbarSettings.Set(key, option.IsChecked == true ? 1 : 0);
         TaskbarSettings.Commit();
-        if (key is "ReadGenericHid" or "ExtendedHid" or "SystemBattery") MonitorBridge.RequestRefresh();
+        if (key is "ReadGenericHid" or "SystemBattery") MonitorBridge.RequestRefresh();
         UpdatePreview();
     }
 
@@ -120,12 +118,13 @@ public partial class TaskbarPage : Page
         };
         MicPreview.Visibility = TaskbarSettings.Flag("WidgetMic", true) ? Visibility.Visible : Visibility.Collapsed;
         OutputPreview.Visibility = TaskbarSettings.Flag("WidgetOutput", true) ? Visibility.Visible : Visibility.Collapsed;
-        MixerPreview.Visibility = TaskbarSettings.Flag("WidgetMixer", true) ? Visibility.Visible : Visibility.Collapsed;
         SampleHeadset.Text = Sample(30);
         SampleMouse.Text = Sample(93);
-        PreviewPlate.Background = PlateSwitch.IsChecked == true
-            ? (Brush)FindResource("CardBackgroundFillColorDefaultBrush")
-            : Brushes.Transparent;
+        bool plate = TaskbarSettings.BackgroundPlate;
+        int colour = TaskbarSettings.Get("PlateColour", 0), opacity = TaskbarSettings.Get("PlateOpacity", 95);
+        PreviewPlate.Background = TaskbarSettings.PlateBrush(plate, colour, opacity);
+        PreviewPlate.CornerRadius = new CornerRadius(Math.Clamp(TaskbarSettings.Get("PlateRadius", 6), 0, 16));
+        SampleHeadset.Foreground = SampleMouse.Foreground = TaskbarSettings.PlateText(plate, colour, opacity);
         OffsetText.Text = OffsetSlider.Value <= 0 ? "Right next to it" : $"{OffsetSlider.Value:0} px gap";
         PreviewPlate.Margin = new Thickness(0, 0, 12 + OffsetSlider.Value / 3, 0);
     }
@@ -134,7 +133,6 @@ public partial class TaskbarPage : Page
     {
         if (_loading) return;
         TaskbarSettings.ShowOnTaskbar = WidgetSwitch.IsChecked == true;
-        TaskbarSettings.BackgroundPlate = PlateSwitch.IsChecked == true;
         TaskbarSettings.HideLastKnown = HideSwitch.IsChecked == true;
         TaskbarSettings.Commit();
         SafeInfo.IsOpen = false;

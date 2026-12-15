@@ -1,3 +1,12 @@
+# Relay 1.4.1
+
+- **Navigation** — The menu button expands and collapses the sidebar. Top navigation uses the full window width.
+- **App volumes** — The mixer has its own taskbar button. Choose its location and mute controls under Settings → Audio.
+- **Appearance** — Set Quick panel and Battery history materials independently. Choose a widget background colour, opacity and corner radius.
+- **Experimental** — Manage Smart Battery Alerts and additional battery detection in one place. Lighting permissions stay device-specific.
+- **Updates** — Review the update, download progress and verification in a Fluent window.
+- **About** — Read stable release notes back to 1.0.1 offline.
+
 # Relay 1.4.0
 
 - Move the sidebar toggle into the title bar. Switch to an icon row under Settings → Appearance.

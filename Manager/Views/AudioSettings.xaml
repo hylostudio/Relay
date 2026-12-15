@@ -2,8 +2,21 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-      Loaded="LoadOptions">
+      Loaded="LoadOptions" IsVisibleChanged="VisibilityChanged">
     <StackPanel>
+        <TextBlock Text="Taskbar audio" Style="{StaticResource SectionHeader}"/>
+        <Border Style="{StaticResource Surface}">
+            <StackPanel>
+                <TextBlock Text="App volumes icon" Style="{StaticResource CardTitle}" Margin="0,0,0,6"/>
+                <ComboBox x:Name="MixerLocation" SelectionChanged="WidgetChanged">
+                    <ComboBoxItem Content="Hidden"/>
+                    <ComboBoxItem Content="Next to the battery widget"/>
+                    <ComboBoxItem Content="Windows notification area"/>
+                </ComboBox>
+                <CheckBox x:Name="WidgetMic" Content="Microphone mute" Click="WidgetChanged" Margin="0,12,0,0"/>
+                <CheckBox x:Name="WidgetOutput" Content="Output mute" Click="WidgetChanged"/>
+            </StackPanel>
+        </Border>
         <TextBlock Text="Microphone and headset mute" Style="{StaticResource SectionHeader}"/>
         <Border Style="{StaticResource Surface}">
             <StackPanel>
