@@ -17,14 +17,20 @@ public partial class TaskbarPage : Page
         InitializeComponent();
     }
 
+    private void Tracking(object sender, RoutedEventArgs e) => AppState.Current.Navigate(SettingsPage.BatteryPage());
+    private void Audio(object sender, RoutedEventArgs e) => AppState.Current.Navigate(SettingsPage.AudioPage());
+    private void Alerts(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(FlyoutsPage));
+    private void Preview(object sender, RoutedEventArgs e) => Shell.ShellHost.Instance.ToggleBattery();
+
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
         _loading = true;
         BatteryStyle.SelectedIndex = Math.Clamp(TaskbarSettings.Get("BatteryStyle", 0), 0, 5);
-        foreach (var check in Options.Children.OfType<CheckBox>())
+        var groups = new[] { AudioOptions, AppearanceOptions, VisibilityOptions, DiscoveryOptions };
+        foreach (var check in groups.SelectMany(group => group.Children.OfType<CheckBox>()))
         {
             string key = (string)check.Tag;
-            check.IsChecked = TaskbarSettings.Flag(key, key is "ShowPercent" or "CompactRings" or "DimSleeping" or "HideEmpty" or "ReadGenericHid");
+            check.IsChecked = TaskbarSettings.Flag(key, key is "WidgetMic" or "WidgetOutput" or "WidgetMixer" or "ShowPercent" or "CompactRings" or "DimSleeping" or "HideEmpty" or "ReadGenericHid");
         }
         WidgetSwitch.IsChecked = TaskbarSettings.ShowOnTaskbar;
         PlateSwitch.IsChecked = TaskbarSettings.BackgroundPlate;
@@ -112,6 +118,9 @@ public partial class TaskbarPage : Page
             3 => level + suffix + "  ▰▰▱",
             _ => level + suffix
         };
+        MicPreview.Visibility = TaskbarSettings.Flag("WidgetMic", true) ? Visibility.Visible : Visibility.Collapsed;
+        OutputPreview.Visibility = TaskbarSettings.Flag("WidgetOutput", true) ? Visibility.Visible : Visibility.Collapsed;
+        MixerPreview.Visibility = TaskbarSettings.Flag("WidgetMixer", true) ? Visibility.Visible : Visibility.Collapsed;
         SampleHeadset.Text = Sample(30);
         SampleMouse.Text = Sample(93);
         PreviewPlate.Background = PlateSwitch.IsChecked == true

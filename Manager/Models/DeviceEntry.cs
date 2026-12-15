@@ -92,6 +92,9 @@ public sealed class ManagerSettings
     public string Language { get; set; } = "";           // "" = Windows' display language; en, hu, de, pl, ja
     public string Backdrop { get; set; } = "Mica";        // Mica, Tabbed (Mica Alt), Acrylic, None
     public string AccentColor { get; set; } = "";         // empty = Windows accent colour
+    public bool RememberVolumes { get; set; }
+    public Dictionary<string, float> AppVolumes { get; set; } = new();
+    public bool TopNavigation { get; set; }
     public bool CompactNavigation { get; set; }
 
     // Behaviour

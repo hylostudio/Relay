@@ -49,7 +49,7 @@
                     Message="Battery levels and the device list come from Relay.Tray.exe. Start it to keep them up to date." />
         <ui:InfoBar x:Name="SafeModeInfo" Margin="0,12,0,0" Severity="Warning" IsClosable="True" IsOpen="False"
                     Title="Taskbar widget paused for this session"
-                    Message="Windows Explorer restarted several times in a few minutes, so Relay switched to tray icons to stay out of the way. Turn the widget back on from the Taskbar page." />
+                    Message="Windows Explorer restarted several times in a few minutes, so Relay switched to tray icons to stay out of the way. Turn the widget back on in Battery hub." />
 
         <!-- Batteries -->
         <DockPanel Margin="0,18,0,8">
@@ -101,7 +101,7 @@
                 <ui:Button Content="Volume mixer" Icon="{ui:SymbolIcon Speaker224}" Click="Mixer_Click" Margin="0,2,8,2"/>
                 <ui:Button Content="Toggle microphone mute" Icon="{ui:SymbolIcon Mic24}" Click="Mic_Click" Margin="0,2,8,2"/>
                 <ui:Button Content="Toggle output mute" Icon="{ui:SymbolIcon Headset24}" Click="Output_Click" Margin="0,2,8,2"/>
-                <ui:Button Icon="{ui:SymbolIcon Settings24}" ToolTip="Audio settings" Click="Panel_Click" Margin="0,2,0,2"/>
+                <ui:Button Icon="{ui:SymbolIcon Settings24}" ToolTip="Audio settings" Click="Audio_Click" Margin="0,2,0,2"/>
             </WrapPanel>
         </Border>
 
@@ -213,7 +213,7 @@
             <ui:CardAction Icon="{ui:SymbolIcon GridDots24}" Margin="0,0,8,8" Click="Panel_Click">
                 <StackPanel>
                     <TextBlock Text="Quick panel" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Choose tiles and shortcuts" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="Choose sections, tiles and columns" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </ui:CardAction>
             <ui:CardAction Icon="{ui:SymbolIcon Apps24}" Margin="0,0,8,8" Click="Devices_Click">
@@ -224,7 +224,7 @@
             </ui:CardAction>
             <ui:CardAction Icon="{ui:SymbolIcon TextboxAlignBottom24}" Margin="0,0,8,8" Click="Taskbar_Click">
                 <StackPanel>
-                    <TextBlock Text="Taskbar" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="Battery hub" Style="{StaticResource CardTitle}" />
                     <TextBlock Text="Battery and music on the taskbar" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </ui:CardAction>

@@ -15,8 +15,43 @@ public partial class MainWindow : FluentWindow
     {
         InitializeComponent();
         WindowBackdropType = ThemeService.Backdrop(AppState.Current.Settings);
-        if (AppState.Current.Settings.CompactNavigation) RootNavigation.IsPaneOpen = false;
+        foreach (var item in RootNavigation.MenuItems.OfType<NavigationViewItem>()
+                     .Concat(RootNavigation.FooterMenuItems.OfType<NavigationViewItem>()))
+        {
+            if (item.Icon is not SymbolIcon icon) continue;
+            var button = new Button
+            {
+                Icon = new SymbolIcon(icon.Symbol), ToolTip = item.Content, Tag = item,
+                Margin = new Thickness(3, 2, 3, 6), Width = 42, Height = 36, Padding = new Thickness(0)
+            };
+            System.Windows.Automation.AutomationProperties.SetName(button, Loc.T(item.Content.ToString()!));
+            button.Click += (_, _) => RootNavigation.Navigate(item.TargetPageType!);
+            TopBar.Children.Add(button);
+        }
+        RootNavigation.SelectionChanged += (_, _) => HighlightPage();
+        ApplyNavigation();
         AppState.Current.NavigationRequested += (_, page) => Dispatcher.BeginInvoke(() => RootNavigation.Navigate(page));
+    }
+
+    private void HighlightPage()
+    {
+        foreach (Button button in TopBar.Children)
+            button.Appearance = ReferenceEquals(button.Tag, RootNavigation.SelectedItem)
+                ? ControlAppearance.Primary : ControlAppearance.Transparent;
+    }
+
+    private void TogglePane(object sender, RoutedEventArgs e) => RootNavigation.IsPaneOpen = !RootNavigation.IsPaneOpen;
+
+    internal void ApplyNavigation()
+    {
+        var settings = AppState.Current.Settings;
+        bool top = settings.TopNavigation;
+        Brand.Margin = new Thickness(top ? 16 : 52, 0, 0, 0);
+        TopBar.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
+        PaneButton.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
+        RootNavigation.IsPaneVisible = !top;
+        RootNavigation.IsPaneOpen = !top && !settings.CompactNavigation;
+        HighlightPage();
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)

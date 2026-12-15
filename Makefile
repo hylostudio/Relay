@@ -4,7 +4,7 @@ WINDRES  ?= windres
 CXXFLAGS ?= -std=c++17 -Os -Wall -Wno-missing-field-initializers -ffunction-sections -fdata-sections \
             -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 LDFLAGS  ?= -municode -mwindows -static -s -Wl,--gc-sections
-LIBS     := -ladvapi32 -lhid -lsetupapi -lcfgmgr32 -lole32 -loleaut32 -lcomctl32 -lgdi32 -lruntimeobject -lws2_32
+LIBS     := -ladvapi32 -lhid -lsetupapi -lcfgmgr32 -lole32 -loleaut32 -lcomctl32 -ldwmapi -lgdi32 -lruntimeobject -lws2_32
 
 SRC := $(wildcard src/*.cpp) $(wildcard src/drivers/*.cpp)
 OBJ := $(patsubst src/%.cpp,build/%.o,$(SRC)) build/app_res.o
@@ -25,6 +25,8 @@ clean:
 
 test:
 	@mkdir -p build
+	$(CXX) -std=c++17 -O2 -Wall tests/widget_actions_test.cpp -o build/widget_actions_test.exe
+	./build/widget_actions_test.exe
 	$(CXX) -std=c++17 -O2 -Wall tests/aula_battery_test.cpp -o build/aula_battery_test.exe
 	./build/aula_battery_test.exe
 	$(CXX) -std=c++17 -O2 -Wall tests/rapoo_protocol_test.cpp -o build/rapoo_protocol_test.exe

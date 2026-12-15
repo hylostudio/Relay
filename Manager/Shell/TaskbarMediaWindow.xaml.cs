@@ -259,7 +259,7 @@ public partial class TaskbarMediaWindow : Window
         {
             if (idObject != Native.OBJID_WINDOW || Native.ClassOf(hwnd) != "Shell_TrayWnd") return;
         }
-        if (eventType == Native.EVENT_SYSTEM_SWITCHSTART) _switching = true;
+        if (eventType == Native.EVENT_SYSTEM_SWITCHSTART) { _switching = true; Conceal(); }
         if (eventType == Native.EVENT_SYSTEM_SWITCHEND) _switching = false;
         Dispatcher.BeginInvoke(DispatcherPriority.Input, Reposition);
         // A menu or flyout raises the taskbar a moment after announcing itself: check again shortly.

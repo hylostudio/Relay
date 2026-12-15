@@ -1,3 +1,13 @@
+# Relay 1.4.0
+
+- Move the sidebar toggle into the title bar. Switch to an icon row under Settings → Appearance.
+- Keep the Devices list beside the details at typical desktop widths. Use a smaller selection marker and show long names on hover.
+- Draw the drive icon as a vector in System tools and Quick panel.
+- Open Battery hub to customize the taskbar strip. Mute the microphone or output, open App volumes, or right-click an audio icon for more options.
+- Choose endpoints in Settings → Audio and assign global keys in Settings → Shortcuts. Quick panel now covers layout only.
+- Show application icons and individual mute controls in App volumes. Remember app levels across launches if enabled.
+- Hide taskbar overlays during task switching and check for fullscreen windows behind tray menus.
+
 # Relay 1.3.0
 
 - Pick a layout for the quick panel, choose audio devices and assign shortcuts. Open the volume mixer from the tray, Home or the panel.

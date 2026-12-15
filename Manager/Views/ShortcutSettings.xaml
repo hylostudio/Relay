@@ -1,0 +1,11 @@
+<UserControl x:Class="Relay.Manager.Views.ShortcutSettings"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Loaded="LoadOptions">
+    <StackPanel>
+        <TextBlock Text="Keyboard shortcuts" Style="{StaticResource SectionHeader}"/>
+        <TextBlock Text="Select a field and press a key with Ctrl, Alt or Windows. Press Delete to clear it. Shortcuts work while Relay is running." Style="{StaticResource CardDescription}" Margin="0,0,0,10"/>
+        <StackPanel x:Name="Bindings"/>
+    </StackPanel>
+</UserControl>

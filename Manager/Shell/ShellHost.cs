@@ -55,15 +55,61 @@ public sealed class ShellHost : IDisposable
         Flyouts.FlyoutService.Instance.Show(microphone ? SymbolRegular.Mic24 : SymbolRegular.Speaker224, label, result, null, null);
     }
 
+    public static ShellHost Instance { get; } = new();
+
+    public static readonly (string Flag, string Event, Action Run)[] WidgetCommands =
+    [
+        ("--mute-mic", MicEvent, () => ToggleMute(true)),
+        ("--mute-output", OutputEvent, () => ToggleMute(false)),
+        ("--audio-menu", @"Local\RelayManagerAudioMenu", () => Instance.ShowAudioMenu()),
+        ("--louder", @"Local\RelayManagerLouder", () => ChangeVolume(.02f)),
+        ("--quieter", @"Local\RelayManagerQuieter", () => ChangeVolume(-.02f))
+    ];
+
+    private static void ChangeVolume(float step)
+    {
+        try
+        {
+            var output = Services.Audio.CoreAudio.Endpoint(false);
+            if (output == null) return;
+            output.Volume += step;
+            Flyouts.FlyoutService.Instance.Show(SymbolRegular.Speaker224, output.Name, $"{output.Volume:P0}", null, null);
+        }
+        catch (Exception ex) { Log.Error("Adjust output", ex); }
+    }
+
+    private void ShowAudioMenu()
+    {
+        var menu = new ContextMenu { MinWidth = 250 };
+        var settings = AppState.Current.Settings;
+        var mixer = Item("Open app volumes", SymbolRegular.Speaker224, ToggleMixer);
+        mixer.InputGestureText = settings.Shortcuts.GetValueOrDefault("Volume mixer", "");
+        menu.Items.Add(mixer);
+        menu.Items.Add(new Separator());
+        var remember = Item("Remember app volumes", SymbolRegular.MusicNote224,
+            () => Services.Audio.VolumeMemory.SetEnabled(!settings.RememberVolumes));
+        remember.IsCheckable = true;
+        remember.IsChecked = settings.RememberVolumes;
+        menu.Items.Add(remember);
+        menu.Items.Add(Item("Keyboard shortcuts", SymbolRegular.Keyboard24, () => ShowManager(SettingsPage.ShortcutPage())));
+        menu.Items.Add(Item("Audio settings", SymbolRegular.Settings24, () => ShowManager(SettingsPage.AudioPage())));
+        menu.Items.Add(Item("Battery hub", SymbolRegular.Settings24, () => ShowManager(typeof(TaskbarPage))));
+        _tray?.ActivateHost();
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
+    }
+
+    public const string MicEvent = @"Local\RelayManagerMuteMic";
+    public const string OutputEvent = @"Local\RelayManagerMuteOutput";
     public const string MixerEventName = "Local\\RelayManagerMixer";
     public const string BatteryEventName = "Local\\RelayManagerBattery";
     public void ToggleBattery() { _panel?.HidePanel(); (_battery ??= new BatteryPanel()).Toggle(); }
     private bool _trimmed;
 
-    public static ShellHost Instance { get; } = new();
 
     public void Start()
     {
+        Services.Audio.VolumeMemory.Configure(AppState.Current.Settings.RememberVolumes);
         _shortcuts = new Shortcuts();
         _tray = new TrayIcon();
         _tray.Click += (_, _) => TogglePanel();
@@ -80,6 +126,7 @@ public sealed class ShellHost : IDisposable
         Listen(ShowEventName, () => { _panel?.HidePanel(); ShowManager(null); });
         Listen(BatteryEventName, ToggleBattery);
         Listen(MixerEventName, ToggleMixer);
+        foreach (var command in WidgetCommands) Listen(command.Event, command.Run);
         AppState.Current.SnapshotRead += (_, _) => BatteryHistory.Record(AppState.Current.Devices);
         BatteryHistory.Record(AppState.Current.Devices);
         Listen(FlyoutEventName, () => TogglePanel());
@@ -187,7 +234,10 @@ public sealed class ShellHost : IDisposable
         }
 
         menu.Items.Add(Item("Quick panel", SymbolRegular.GridDots24, ShowPanel));
-        menu.Items.Add(Item("Volume mixer", SymbolRegular.Speaker224, ToggleMixer));
+        var mixer = Item("App volumes", SymbolRegular.Speaker224, ToggleMixer);
+        mixer.InputGestureText = AppState.Current.Settings.Shortcuts.GetValueOrDefault("Volume mixer", "");
+        menu.Items.Add(mixer);
+        menu.Items.Add(Item("Audio settings", SymbolRegular.Settings24, () => ShowManager(SettingsPage.AudioPage())));
         menu.Items.Add(Item("Toggle microphone mute", SymbolRegular.Mic24, () => ToggleMute(true)));
         menu.Items.Add(Item("Toggle headset / output mute", SymbolRegular.Headset24, () => ToggleMute(false)));
         menu.Items.Add(Item("Battery panel", SymbolRegular.Battery024, ToggleBattery));
@@ -260,6 +310,7 @@ public sealed class ShellHost : IDisposable
         _panel = null;
         _battery?.Close();
         _mixer?.Close();
+        Services.Audio.VolumeMemory.Stop();
         _shortcuts?.Dispose();
         _tray?.Dispose();
         _tray = null;

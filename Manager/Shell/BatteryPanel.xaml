@@ -14,8 +14,13 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                 <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon Settings24}" ToolTip="Display settings" Click="Display"/>
                 <ui:Button DockPanel.Dock="Right" Icon="{ui:SymbolIcon ArrowSync24}" ToolTip="Refresh" Click="Refresh" Margin="0,0,6,0"/>
-                <TextBlock Text="Batteries" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Text="Relay" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
+            <UniformGrid DockPanel.Dock="Bottom" Columns="3" Margin="0,10,0,0">
+                <ui:Button x:Name="MicButton" Click="Mute" HorizontalAlignment="Stretch" Margin="0,0,4,0" Padding="4,8"/>
+                <ui:Button x:Name="SpeakerButton" Click="Mute" HorizontalAlignment="Stretch" Margin="0,0,4,0" Padding="4,8"/>
+                <ui:Button Content="Mixer" Icon="{ui:SymbolIcon MusicNote224}" HorizontalAlignment="Stretch" Click="OpenMixer" Padding="4,8"/>
+            </UniformGrid>
             <TextBlock x:Name="Empty" Style="{StaticResource CardDescription}" Text="No visible devices reporting battery data." DockPanel.Dock="Bottom"/>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl x:Name="Devices">

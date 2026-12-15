@@ -29,6 +29,7 @@ public partial class MixerWindow : Window
     public void Toggle()
     {
         if (IsVisible) { Hide(); return; }
+        Remember.IsChecked = AppState.Current.Settings.RememberVolumes;
         Refresh();
         Show();
         PanelPlacement.Place(this);
@@ -36,10 +37,18 @@ public partial class MixerWindow : Window
         _rows.Values.FirstOrDefault()?.FocusSlider();
     }
 
+    private void RememberChanged(object sender, RoutedEventArgs e) => VolumeMemory.SetEnabled(Remember.IsChecked == true);
+
+    private void Shortcuts_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        ShellHost.Instance.ShowManager(Views.SettingsPage.ShortcutPage());
+    }
+
     private void Settings(object sender, RoutedEventArgs e)
     {
         Hide();
-        ShellHost.Instance.ShowManager(typeof(Views.PanelPage));
+        ShellHost.Instance.ShowManager(Views.SettingsPage.AudioPage());
     }
 
     private void Refresh()
@@ -48,10 +57,8 @@ public partial class MixerWindow : Window
         try
         {
             var (master, apps) = CoreAudio.Read();
-            var mic = CoreAudio.Endpoint(true);
             var channels = new Dictionary<string, IVolumeChannel>();
             if (master != null) channels["output"] = master;
-            if (mic != null) channels["input"] = mic;
             foreach (var app in apps) channels["app:" + app.Key] = app;
             string layout = string.Join("\n", channels.Keys);
             bool rebuild = layout != _layout || Rows.Children.Count == 0;
@@ -61,11 +68,10 @@ public partial class MixerWindow : Window
                 _rows.Clear();
                 Rows.Children.Clear();
                 if (master == null) Hint("Output unavailable");
-                if (mic == null) Hint("Microphone unavailable");
                 foreach (var key in channels.Keys)
                 {
-                    if (key == "app:" + apps.FirstOrDefault()?.Key) Hint("Applications");
-                    _rows[key] = new VolumeRow(key);
+                    if (key == "app:" + apps.FirstOrDefault()?.Key) Rows.Children.Add(new Separator { Margin = new Thickness(0, 4, 0, 4) });
+                    _rows[key] = new VolumeRow(channels[key]);
                     Rows.Children.Add(_rows[key]);
                 }
                 if (apps.Count == 0) Hint("No apps have audio sessions");
@@ -91,30 +97,39 @@ public partial class MixerWindow : Window
         private readonly TextBlock _title = new() { TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly TextBlock _value = new() { Width = 44, TextAlignment = TextAlignment.Right };
         private readonly Slider _slider = new() { Maximum = 100, SmallChange = 1, LargeChange = 10, IsMoveToPointEnabled = true };
-        private readonly Wpf.Ui.Controls.Button _mute = new() { MinWidth = 78, Margin = new Thickness(12, 0, 0, 0) };
-        private readonly string _prefix;
+        private readonly Wpf.Ui.Controls.Button _mute = new()
+        {
+            Appearance = Wpf.Ui.Controls.ControlAppearance.Transparent,
+            Padding = new Thickness(0), Width = 32, Height = 32, VerticalAlignment = VerticalAlignment.Center
+        };
         private IVolumeChannel? _channel;
         private bool _reading;
 
-        public VolumeRow(string key)
+        public VolumeRow(IVolumeChannel channel)
         {
-            _prefix = key switch { "output" => Loc.T("Output") + "  ·  ", "input" => Loc.T("Microphone") + "  ·  ", _ => "" };
-            SetResourceReference(StyleProperty, "Surface");
-            Padding = new Thickness(12, 8, 12, 6);
-            Margin = new Thickness(0, 0, 0, 4);
+            Padding = new Thickness(2, 6, 0, 6);
+            _title.FontSize = 13;
+            _value.FontSize = 12;
+            _value.Opacity = .7;
             var header = new DockPanel();
             DockPanel.SetDock(_value, Dock.Right);
             header.Children.Add(_value);
             header.Children.Add(_title);
+            var icon = ChannelIcon.For(channel);
+            icon.Margin = new Thickness(0, 0, 12, 0);
+            icon.VerticalAlignment = VerticalAlignment.Center;
             var controls = new DockPanel();
+            controls.Children.Add(icon);
             DockPanel.SetDock(_mute, Dock.Right);
             controls.Children.Add(_mute);
-            controls.Children.Add(_slider);
-            Child = new StackPanel { Children = { header, controls } };
+            controls.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 7, 0), Children = { header, _slider } });
+            Child = controls;
             _slider.ValueChanged += (_, _) =>
             {
                 _value.Text = $"{_slider.Value:0}%";
-                if (!_reading && _channel != null) _channel.Volume = (float)_slider.Value / 100;
+                if (_reading || _channel == null) return;
+                _channel.Volume = (float)_slider.Value / 100;
+                if (_channel is AppVolume app) VolumeMemory.Remember(app);
             };
             _slider.PreviewMouseWheel += (_, e) => { _slider.Value += 2 * Math.Sign(e.Delta); e.Handled = true; };
             _slider.PreviewKeyDown += (_, e) =>
@@ -136,7 +151,7 @@ public partial class MixerWindow : Window
         public void Update(IVolumeChannel channel)
         {
             _channel = channel;
-            _title.Text = _prefix + channel.Name;
+            _title.Text = channel.Name;
             _title.ToolTip = _title.Text;
             System.Windows.Automation.AutomationProperties.SetName(_slider, _title.Text);
             _reading = true;
@@ -144,7 +159,9 @@ public partial class MixerWindow : Window
             _reading = false;
             _value.Text = $"{_slider.Value:0}%";
             bool muted = channel.Muted;
-            _mute.Content = Loc.T(muted ? "Unmute" : "Mute");
+            _mute.Icon = new Wpf.Ui.Controls.SymbolIcon(muted ? Wpf.Ui.Controls.SymbolRegular.SpeakerMute24 : Wpf.Ui.Controls.SymbolRegular.Speaker224);
+            _mute.ToolTip = Loc.T(muted ? "Unmute" : "Mute") + " · " + channel.Name;
+            System.Windows.Automation.AutomationProperties.SetName(_mute, (string)_mute.ToolTip);
             _slider.Opacity = muted ? .45 : 1;
         }
     }

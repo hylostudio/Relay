@@ -43,6 +43,7 @@ public static class SettingsStore
         settings.AlertLevels ??= new();
         settings.HiddenPanelItems ??= new();
         settings.Shortcuts ??= new();
+        settings.AppVolumes ??= new();
         settings.PanelColumns = Math.Clamp(settings.PanelColumns, 2, 4);
         if (settings.UpdateIntervalHours is not (1 or 6 or 12 or 24)) settings.UpdateIntervalHours = 6;
         settings.Lighting ??= new RgbSettings();

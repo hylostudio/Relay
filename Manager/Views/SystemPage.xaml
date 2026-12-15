@@ -112,7 +112,10 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Symbol="HardDrive24" FontSize="22" Margin="0,0,14,0" VerticalAlignment="Center" />
+                            <Viewbox Width="22" Height="22" Margin="0,0,14,0" VerticalAlignment="Center">
+                                <Path Width="24" Height="24" Data="M3,13 L6,5 H18 L21,13 V19 H3 Z M3,13 H21 M6,16 H9 M17,16 H18"
+                                      Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+                            </Viewbox>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Title, Mode=OneWay}" Style="{StaticResource CardTitle}" />
                                 <ProgressBar Height="4" Margin="0,6,0,4" Minimum="0" Maximum="100" Value="{Binding Percent, Mode=OneWay}" Foreground="{Binding Bar, Mode=OneWay}" />

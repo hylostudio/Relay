@@ -20,12 +20,14 @@ Open Relay.exe, choose the features you want and click the tray icon for the qui
 | --- | --- |
 | Home | Check low batteries, open a history chart, control audio and see PC usage |
 | Devices | Rename or forget a device, edit its warning level and open supported keyboard or mouse controls |
-| Quick panel | Choose tiles, columns, microphone and output. Assign global shortcuts including mute and mixer |
-| Taskbar | Choose a battery style, mirror the strip across monitors and adjust sleeping or disconnected devices |
+| Quick panel | Choose sections, tiles and column count |
+| Battery hub | Choose a style, mirror the strip, add audio controls and manage sleeping devices |
 | Flyouts | Set the default warning level, follow-up alerts, full-charge alerts and notification position |
-| Settings | Pause recording, clear local readings, restore forgotten devices and set an update schedule |
+| Settings | Choose top or side navigation, audio devices, shortcuts, history and updates |
 
-See [supported devices](docs/devices.md) and Report problems or request device support in [Issues](https://github.com/hylostudio/Relay/issues).
+See [supported devices](docs/devices.md) and [the 1.4 guide](docs/relay-1.4.md). Report problems or request device support in [Issues](https://github.com/hylostudio/Relay/issues).
+
+Thanks to **krisgfx9** for the [volume mixer](https://github.com/krisgfx9/krispy-taskbar-volume-mixer) and [battery monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) design references. Relay uses its own WPF controls and Windows Core Audio integration.
 
 ## Build
 
@@ -35,7 +37,7 @@ Requires Python 3.10+, Visual Studio C++ Build Tools, a Windows SDK, .NET 10 SDK
 python build.py
 ```
 
-Output is in `dist/`. Use `--fast` for faster publishing or `--no-installer` for portable builds.
+Output is in `dist/`. Use `--fast` for faster publishing or `--no-installer` for portable builds. The portable package includes `Install.bat` and `Uninstall.bat` for optional per-user installation.
 
 ## Documentation
 

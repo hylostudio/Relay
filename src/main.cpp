@@ -20,6 +20,7 @@
 
 #include "devices.h"
 #include "widget.h"
+#include "widget_actions.h"
 
 namespace {
 
@@ -1086,8 +1087,14 @@ LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
             }
             return 0;
-        case WM_WIDGET_CLICK:  // wp: 0 = left click (battery panel), 1 = right click (menu)
-            if (wp == 1) ShowMenu();
+        case WM_WIDGET_CLICK:
+            if (wp == widget::Menu) ShowMenu();
+            else if (wp == widget::MuteMic) ManagerAction(L"Local\\RelayManagerMuteMic", L"--mute-mic");
+            else if (wp == widget::MuteOutput) ManagerAction(L"Local\\RelayManagerMuteOutput", L"--mute-output");
+            else if (wp == widget::Mixer) ManagerAction(L"Local\\RelayManagerMixer", L"--mixer");
+            else if (wp == widget::AudioMenu) ManagerAction(L"Local\\RelayManagerAudioMenu", L"--audio-menu");
+            else if (wp == widget::Louder) ManagerAction(L"Local\\RelayManagerLouder", L"--louder");
+            else if (wp == widget::Quieter) ManagerAction(L"Local\\RelayManagerQuieter", L"--quieter");
             else if (!SignalManager(L"Local\\RelayManagerBattery")) LaunchManager(L"--battery", true);
             return 0;
         case WM_INPUT:

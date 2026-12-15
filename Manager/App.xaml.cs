@@ -62,9 +62,10 @@ public partial class App : Application
             return;
         }
 
+        var widget = ShellHost.WidgetCommands.FirstOrDefault(command => Has(command.Flag));
         bool battery = Has("--battery"), mixer = Has("--mixer");
         bool flyout = Has("--flyout"), cleanTemp = Has("--clean-temp"), cleanMemory = Has("--clean-memory");
-        bool background = Has("--background") || mixer || battery || flyout || cleanTemp || cleanMemory;
+        bool background = Has("--background") || widget.Run != null || mixer || battery || flyout || cleanTemp || cleanMemory;
         StartPage = ParsePage(args);
 
         _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out bool createdNew);
@@ -80,7 +81,8 @@ public partial class App : Application
         if (!createdNew)
         {
             // Already running (maybe only in the tray): hand the request over and leave.
-            if (mixer) ShellHost.Signal(ShellHost.MixerEventName);
+            if (widget.Run != null) ShellHost.Signal(widget.Event);
+            else if (mixer) ShellHost.Signal(ShellHost.MixerEventName);
             else if (battery) ShellHost.Signal(ShellHost.BatteryEventName);
             else if (flyout) ShellHost.Signal(ShellHost.FlyoutEventName);
             else if (cleanTemp) ShellHost.Signal(ShellHost.CleanTempEventName);
@@ -99,7 +101,8 @@ public partial class App : Application
         try
         {
             StartApp(battery, flyout, cleanTemp, cleanMemory, background);
-            if (mixer) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShellHost.Instance.ToggleMixer);
+            if (widget.Run != null) Dispatcher.BeginInvoke(widget.Run);
+            else if (mixer) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShellHost.Instance.ToggleMixer);
         }
         catch (Exception ex)
         {
@@ -243,7 +246,9 @@ public partial class App : Application
             "macros" => typeof(MacrosPage),
             "system" => typeof(SystemPage),
             "panel" => typeof(PanelPage),
-            "taskbar" => typeof(TaskbarPage),
+            "taskbar" or "battery-hub" => typeof(TaskbarPage),
+            "audio" => SettingsPage.AudioPage(),
+            "shortcuts" => SettingsPage.ShortcutPage(),
             "flyouts" => typeof(FlyoutsPage),
             "settings" => typeof(SettingsPage),
             "diagnostics" => typeof(DiagnosticsPage),

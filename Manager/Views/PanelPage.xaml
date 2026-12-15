@@ -22,22 +22,5 @@
                 <ui:Button Content="Restore layout" HorizontalAlignment="Left" Click="Reset" Margin="0,10,0,0"/>
             </StackPanel>
         </Border>
-        <TextBlock Text="Microphone and headset mute" Style="{StaticResource SectionHeader}"/>
-        <Border Style="{StaticResource Surface}">
-            <StackPanel>
-                <TextBlock Text="Choose which Windows endpoints Relay controls. App volumes are grouped across all active outputs." Style="{StaticResource CardDescription}" />
-                <TextBlock Text="Headset / output" Margin="0,10,0,4"/>
-                <ComboBox x:Name="Output" SelectionChanged="AudioChanged"/>
-                <TextBlock Text="Microphone" Margin="0,10,0,4"/>
-                <ComboBox x:Name="Input" SelectionChanged="AudioChanged"/>
-                <WrapPanel Margin="0,12,0,0">
-                    <ui:Button Content="Volume mixer" Icon="{ui:SymbolIcon Speaker224}" Click="Mixer" Appearance="Primary" Margin="0,0,8,0"/>
-                    <ui:Button Content="Refresh devices" Click="LoadOptions"/>
-                </WrapPanel>
-            </StackPanel>
-        </Border>
-        <TextBlock Text="Keyboard shortcuts" Style="{StaticResource SectionHeader}"/>
-        <TextBlock Text="Select a field and press a key with Ctrl, Alt or Windows. Press Delete to clear it. Shortcuts work while Relay is running." Style="{StaticResource CardDescription}" Margin="0,0,0,10"/>
-        <StackPanel x:Name="Bindings"/>
     </StackPanel>
 </Page>

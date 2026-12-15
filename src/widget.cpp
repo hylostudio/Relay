@@ -1,6 +1,8 @@
 #include "widget.h"
+#include "widget_actions.h"
 
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <shellapi.h>
 #include <uiautomation.h>
 #include <algorithm>
@@ -65,7 +67,14 @@ const wchar_t* kClass = L"RelayWidget";
 struct DisplayStyle {
     DWORD mode;
     bool percent, brands, connection, compact, animate, mirror, hideEmpty;
+    bool mic, output, mixer;
 } style{};
+bool AudioEnabled() { return style.mic || style.output || style.mixer; }
+std::map<HWND, std::vector<widget::AudioHit>> audioHits;
+widget::Action AudioAction(HWND window, int x) {
+    return widget::HitTest(audioHits[window], x);
+}
+
 struct Mirror {
     HWND window{};
     SIZE size{};
@@ -349,7 +358,7 @@ Mask CompactIcon(const Mask& icon, const Mask& level) {
     return stack;
 }
 
-std::vector<Piece> Layout(int& width, int barWidth) {
+std::vector<Piece> Layout(HWND target, int& width, int barWidth) {
     Rgb fg = g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 };
     Rgb red = g_light ? Rgb{ 196, 30, 40 } : Rgb{ 255, 90, 90 };
     Rgb charge = g_light ? Rgb{ 0, 112, 67 } : Rgb{ 116, 224, 169 };
@@ -361,7 +370,7 @@ std::vector<Piece> Layout(int& width, int barWidth) {
     bool compact = style.compact && int(g_items.size()) * Px(78) > barWidth / 3;
     DWORD mode = compact ? 2 : style.mode;
     g_itemEnds.clear(); int itemX = Px(8);
-    if (g_items.empty()) out.push_back({ RenderMask(std::wstring(1, kBatteryUnknown), icons), fg, 110, 0 });
+    if (g_items.empty() && !AudioEnabled()) out.push_back({ RenderMask(std::wstring(1, kBatteryUnknown), icons), fg, 110, 0 });
     for (size_t i = 0; i < g_items.size(); i++) {
         const auto& it = g_items[i];
         size_t first = out.size();
@@ -403,6 +412,21 @@ std::vector<Piece> Layout(int& width, int barWidth) {
         for (size_t j=first;j<out.size();++j) itemX += out[j].m.w + out[j].gapAfter;
         g_itemEnds.push_back(itemX);
     }
+    auto& hits = audioHits[target];
+    hits.clear();
+    auto addButton = [&](wchar_t glyph, widget::Action command) {
+        if (!out.empty()) {
+            out.back().gapAfter = Px(14);
+            itemX += Px(14);
+        }
+        auto mask = RenderMask(std::wstring(1, glyph), icons);
+        hits.push_back({itemX - Px(7), itemX + mask.w + Px(7), command});
+        itemX += mask.w;
+        out.push_back({ std::move(mask), fg, 255, 0 });
+    };
+    if (style.mic) addButton(0xE720, widget::MuteMic);
+    if (style.output) addButton(0xE767, widget::MuteOutput);
+    if (style.mixer) addButton(0xE9E9, widget::Mixer);
     DeleteObject(icons);
     DeleteObject(bolt);
     DeleteObject(text);
@@ -420,7 +444,7 @@ int TaskbarHeight() {
 
 SIZE RenderStrip(HWND target, int H, int barWidth) {
     int W = 0;
-    auto pieces = Layout(W, barWidth);
+    auto pieces = Layout(target, W, barWidth);
     if (W <= 0 || H <= 0 || H > barWidth) return {};
     Canvas cv(W, H);
 
@@ -484,23 +508,34 @@ bool IsShellWindow(HWND w) {
            !wcscmp(cls, L"XamlExplorerHostIslandWindow") || !wcscmp(cls, L"TopLevelWindowForOverflowXamlIsland");
 }
 
-// A game, video or presentation covers the whole monitor: the taskbar is hidden then, so are we.
-// Only the foreground window on the taskbar's own monitor counts: Windows reports "busy" for a
-// full-screen window on any monitor (an OBS projector on a second screen, for example), which used
-// to hide the widget on the main taskbar as well.
+// A tray popup can take focus without uncovering the desktop. Walk down to
+// the first normal window on this monitor instead of relying on foreground alone.
 bool FullscreenOnMonitor(HMONITOR mon) {
-    HWND fg = GetForegroundWindow();
-    if (!fg || fg == g_wnd || IsShellWindow(fg)) return false;
-    if (MonitorFromWindow(fg, MONITOR_DEFAULTTONULL) != mon) return false;
-    QUERY_USER_NOTIFICATION_STATE st{};
-    if (SUCCEEDED(SHQueryUserNotificationState(&st)) && (st == QUNS_RUNNING_D3D_FULL_SCREEN || st == QUNS_PRESENTATION_MODE))
-        return true;
     MONITORINFO mi{ sizeof(mi) };
     if (!GetMonitorInfoW(mon, &mi)) return false;
-    RECT r{};
-    GetWindowRect(fg, &r);
-    return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right &&
-           r.bottom >= mi.rcMonitor.bottom;
+    const RECT& screen = mi.rcMonitor;
+    HWND fg = GetForegroundWindow();
+    int guard = 0;
+    for (HWND w = GetTopWindow(nullptr); w && guard++ < 512; w = GetWindow(w, GW_HWNDNEXT)) {
+        if (w == g_wnd || !IsWindowVisible(w) || IsIconic(w) || IsShellWindow(w) ||
+            MonitorFromWindow(w, MONITOR_DEFAULTTONULL) != mon) continue;
+        RECT r{};
+        if (!GetWindowRect(w, &r) || IsRectEmpty(&r)) continue;
+        DWORD cloaked = 0;
+        if (SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof(cloaked))) && cloaked) continue;
+        LONG_PTR ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
+        if (ex & (WS_EX_NOACTIVATE | WS_EX_TRANSPARENT)) continue;
+        if (widget::CoversMonitor(r.left, r.top, r.right, r.bottom, screen.left, screen.top, screen.right, screen.bottom))
+            return true;
+        if (ex & WS_EX_TOOLWINDOW || (GetWindowLongPtrW(w, GWL_STYLE) & WS_POPUP)) continue;
+        if (w == fg) {
+            QUERY_USER_NOTIFICATION_STATE state{};
+            return SUCCEEDED(SHQueryUserNotificationState(&state)) &&
+                (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE);
+        }
+        return false;
+    }
+    return false;
 }
 
 // Alt+Tab / Task View: the switcher covers the screen and dims everything behind it. Our topmost
@@ -542,6 +577,7 @@ void SyncMirrors() {
     }
     for (auto it = mirrors.begin(); it != mirrors.end();) {
         if (std::find(bars.begin(), bars.end(), it->first) != bars.end()) { ++it; continue; }
+        audioHits.erase(it->second.window);
         DestroyWindow(it->second.window);
         it = mirrors.erase(it);
     }
@@ -556,7 +592,7 @@ void SyncMirrors() {
         int height = bounds.bottom - bounds.top, width = bounds.right - bounds.left;
         if (!IsWindowVisible(bar) || height >= width || height <= 0 ||
             (visible.bottom - visible.top) * 2 < height || FullscreenOnMonitor(mon) ||
-            TaskSwitcherActive() || (style.hideEmpty && g_items.empty())) {
+            TaskSwitcherActive() || (style.hideEmpty && g_items.empty() && !AudioEnabled())) {
             if (copy.window) ShowWindow(copy.window, SW_HIDE);
             continue;
         }
@@ -598,7 +634,7 @@ void Sync(bool forceRaise) {
     IntersectRect(&onScreen, &bar, &mi.rcMonitor);
     int barH = bar.bottom - bar.top;
     // Auto-hidden taskbar slides off screen; a fullscreen app hides it under itself.
-    bool show = !(style.hideEmpty && g_items.empty()) && IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
+    bool show = !(style.hideEmpty && g_items.empty() && !AudioEnabled()) && IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
                 !FullscreenOnMonitor(mon) && !TaskSwitcherActive();
     if (!show) {
         if (IsWindowVisible(g_wnd)) ShowWindow(g_wnd, SW_HIDE);
@@ -661,7 +697,11 @@ void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, L
     if (!g_wnd) return;
     if (event == EVENT_OBJECT_LOCATIONCHANGE && (hwnd != g_taskbar || idObject != OBJID_WINDOW || idChild != CHILDID_SELF))
         return;
-    if (event == EVENT_SYSTEM_SWITCHSTART) g_switching = true;
+    if (event == EVENT_SYSTEM_SWITCHSTART) {
+        g_switching = true;
+        ShowWindow(g_wnd, SW_HIDE);
+        for (auto& pair : mirrors) if (pair.second.window) ShowWindow(pair.second.window, SW_HIDE);
+    }
     if (event == EVENT_SYSTEM_SWITCHEND) g_switching = false;
     if (!g_syncPosted) {
         g_syncPosted = true;
@@ -673,9 +713,32 @@ void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, L
 }
 
 LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_RBUTTONUP && AudioAction(h, GET_X_LPARAM(lp))) {
+        PostMessageW(g_notify, g_clickMsg, widget::AudioMenu, 0);
+        return 0;
+    }
+    if (msg == WM_MOUSEWHEEL) {
+        POINT p{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        ScreenToClient(h, &p);
+        auto action = AudioAction(h, p.x);
+        if (action == widget::MuteOutput || action == widget::Mixer) {
+            PostMessageW(g_notify, g_clickMsg, GET_WHEEL_DELTA_WPARAM(wp) > 0 ? widget::Louder : widget::Quieter, 0);
+            return 0;
+        }
+    }
+    if (msg == WM_LBUTTONUP && (h != g_wnd || (g_drag < 0 && GetCapture() == h))) {
+        if (auto action = AudioAction(h, GET_X_LPARAM(lp))) {
+            if (h == g_wnd) {
+                ReleaseCapture();
+                if (action != AudioAction(h, g_dragX)) return 0;
+            }
+            PostMessageW(g_notify, g_clickMsg, action, 0);
+            return 0;
+        }
+    }
     if (h != g_wnd) {
         if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
-        if (msg == WM_LBUTTONUP || msg == WM_RBUTTONUP) PostMessageW(g_notify, g_clickMsg, msg == WM_RBUTTONUP, 0);
+        if (msg == WM_LBUTTONUP || msg == WM_RBUTTONUP) PostMessageW(g_notify, g_clickMsg, msg == WM_RBUTTONUP ? widget::Menu : widget::BatteryPanel, 0);
         return DefWindowProcW(h, msg, wp, lp);
     }
     switch (msg) {
@@ -717,10 +780,10 @@ LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 for (auto& item:g_items) g_order.push_back(item.key);
                 SaveOrder(); Paint(); return 0;
             }
-            PostMessageW(g_notify,g_clickMsg,0,0); return 0;
+            PostMessageW(g_notify, g_clickMsg, widget::BatteryPanel, 0); return 0;
         }
         case WM_RBUTTONUP:
-            PostMessageW(g_notify, g_clickMsg, msg == WM_RBUTTONUP ? 1 : 0, 0);  // left: quick panel, right: menu
+            PostMessageW(g_notify, g_clickMsg, widget::Menu, 0);
             return 0;
         case WM_MOUSEACTIVATE:
             return MA_NOACTIVATE;
@@ -742,7 +805,8 @@ void ReloadStyle() {
     style = { Setting(L"BatteryStyle", 0), Setting(L"ShowPercent", 1) != 0,
         Setting(L"BrandColors", 0) != 0, Setting(L"ConnectionIcons", 0) != 0,
         Setting(L"CompactRings", 1) != 0, Setting(L"AnimateCharge", 0) != 0,
-        Setting(L"AllMonitors", 0) != 0, Setting(L"HideEmpty", 1) != 0 };
+        Setting(L"AllMonitors", 0) != 0, Setting(L"HideEmpty", 1) != 0,
+        Setting(L"WidgetMic", 1) != 0, Setting(L"WidgetOutput", 1) != 0, Setting(L"WidgetMixer", 1) != 0 };
 }
 
 bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
@@ -817,6 +881,7 @@ bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
 void Destroy() {
     for (const auto& pair : mirrors) DestroyWindow(pair.second.window);
     mirrors.clear();
+    audioHits.clear();
     if (g_hookForeground) { UnhookWinEvent(g_hookForeground); g_hookForeground = nullptr; }
     if (g_hookLocation) { UnhookWinEvent(g_hookLocation); g_hookLocation = nullptr; }
     if (g_hookSwitch) { UnhookWinEvent(g_hookSwitch); g_hookSwitch = nullptr; }

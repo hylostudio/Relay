@@ -37,10 +37,10 @@ public partial class DevicesPage : Page
     private void ApplyLayout(double width)
     {
         if (width <= 0 || Toolbar == null || DetailPane == null) return;
-        bool compact = width < 850;
+        bool compact = width < 740;
         if (_compact == compact) return;
         _compact = compact;
-        ListColumn.Width = compact ? new GridLength(1, GridUnitType.Star) : new GridLength(300);
+        ListColumn.Width = compact ? new GridLength(1, GridUnitType.Star) : new GridLength(268);
         GutterColumn.Width = new GridLength(compact ? 0 : 16);
         DetailColumn.Width = compact ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetColumn(Toolbar, compact ? 0 : 1);
@@ -50,7 +50,7 @@ public partial class DevicesPage : Page
         Grid.SetColumn(DetailPane, compact ? 0 : 2);
         Grid.SetRow(DetailPane, compact ? 2 : 1);
         DetailPane.Margin = compact ? new Thickness(0, 16, 0, 0) : new Thickness(0);
-        DeviceList.MaxHeight = compact ? 220 : 480;
+        DeviceList.MaxHeight = compact ? 270 : 560;
     }
 
     private void Page_Loaded(object sender, RoutedEventArgs e)

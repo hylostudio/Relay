@@ -43,7 +43,7 @@
 
         <!-- Master list -->
         <DockPanel x:Name="ListPane" Grid.Row="1" Grid.Column="0" VerticalAlignment="Top">
-            <ui:TextBox x:Name="Search" DockPanel.Dock="Top" PlaceholderText="Search by name, connection or VID:PID"
+            <ui:TextBox x:Name="Search" DockPanel.Dock="Top" PlaceholderText="Search devices"
                         Icon="{ui:SymbolIcon Search24}" Margin="0,0,0,8" TextChanged="Search_TextChanged" />
             <ComboBox x:Name="Filter" DockPanel.Dock="Top" Margin="0,0,0,8" SelectedIndex="0" SelectionChanged="Filter_SelectionChanged">
                 <ComboBoxItem Content="All devices" />
@@ -59,6 +59,32 @@
             </ComboBox>
             <ListBox x:Name="DeviceList" SelectionChanged="DeviceList_SelectionChanged" Background="Transparent"
                      BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="480" HorizontalContentAlignment="Stretch">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Row" Background="Transparent" CornerRadius="7" Margin="0,2" Padding="8,3">
+                                        <Grid>
+                                            <Border x:Name="Marker" HorizontalAlignment="Left" Width="3" Height="22"
+                                                    Margin="-8,0,0,0" CornerRadius="2" Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed"/>
+                                            <ContentPresenter/>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}"/>
+                                            <Setter TargetName="Marker" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <Grid Margin="2,6">
@@ -67,11 +93,11 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="36" Height="36" CornerRadius="6" Margin="0,0,12,0" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                            <Border Width="30" Height="30" CornerRadius="6" Margin="0,0,8,0" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
                                 <ui:SymbolIcon Symbol="{Binding Icon, Converter={StaticResource Symbol}}" FontSize="18" />
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" Style="{StaticResource CardTitle}" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis" Style="{StaticResource CardTitle}" TextWrapping="NoWrap" />
                                 <TextBlock Text="{Binding StatusLine}" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             </StackPanel>
                             <TextBlock Grid.Column="2" Text="{Binding BatteryText}" MaxWidth="88" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,4,0"
@@ -101,14 +127,14 @@
                             <ui:SymbolIcon x:Name="DetailIcon" Symbol="Apps24" FontSize="24" />
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock x:Name="DetailName" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock x:Name="DetailName" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             <TextBlock x:Name="DetailSubtitle" Style="{StaticResource CardDescription}" FontSize="13" />
                             <TextBlock x:Name="DetailStatus" Style="{StaticResource CardDescription}" Margin="0,4,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <ui:SymbolIcon x:Name="DetailBatteryIcon" Symbol="Battery024" FontSize="22" Margin="0,0,6,0" />
-                                <TextBlock x:Name="DetailBattery" FontSize="26" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <TextBlock x:Name="DetailBattery" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>

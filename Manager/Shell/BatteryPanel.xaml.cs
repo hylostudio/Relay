@@ -4,6 +4,8 @@ using System.Windows.Media;
 using Relay.Manager.Models;
 using Relay.Manager.Services;
 using Relay.Manager.Views;
+using Relay.Manager.Services.Audio;
+using Wpf.Ui.Controls;
 
 namespace Relay.Manager.Shell;
 
@@ -11,14 +13,17 @@ public partial class BatteryPanel : Window
 {
     private sealed record Card(DeviceEntry Device, string Level, string Detail, string Hint, DrawingImage? Chart);
     private DateTime _hidden;
+    private readonly System.Windows.Threading.DispatcherTimer _audio = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public BatteryPanel()
     {
         InitializeComponent();
+        _audio.Tick += (_, _) => RefreshAudio();
         Deactivated += (_, _) => HidePanel();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) HidePanel(); };
         IsVisibleChanged += (_, _) =>
         {
+            _audio.IsEnabled = IsVisible;
             if (IsVisible) AppState.Current.SnapshotRead += Updated;
             else AppState.Current.SnapshotRead -= Updated;
         };
@@ -41,9 +46,42 @@ public partial class BatteryPanel : Window
         if (IsVisible) { HidePanel(); return; }
         if ((DateTime.UtcNow - _hidden).TotalMilliseconds < 300) return;
         Render();
+        RefreshAudio();
         Show();
         PanelPlacement.Place(this);
         Activate();
+    }
+
+    private void RefreshAudio()
+    {
+        UpdateButton(MicButton, true);
+        UpdateButton(SpeakerButton, false);
+    }
+
+    private static void UpdateButton(Button button, bool microphone)
+    {
+        OutputDevice? device = null;
+        try { device = CoreAudio.Endpoint(microphone); }
+        catch (Exception ex) { Log.Error("Audio status", ex); }
+        bool muted = device?.Muted == true;
+        button.IsEnabled = device != null;
+        button.Content = Loc.T(microphone ? "Mic" : "Output");
+        button.Icon = new SymbolIcon(microphone ? (muted ? SymbolRegular.MicOff24 : SymbolRegular.Mic24)
+            : (muted ? SymbolRegular.SpeakerMute24 : SymbolRegular.Speaker224));
+        button.Appearance = muted ? ControlAppearance.Danger : ControlAppearance.Secondary;
+        button.ToolTip = device == null ? Loc.T("Unavailable") : Loc.T(muted ? "Unmute" : "Mute") + " · " + device.Name;
+    }
+
+    private void Mute(object sender, RoutedEventArgs e)
+    {
+        ShellHost.ToggleMute(sender == MicButton);
+        RefreshAudio();
+    }
+
+    private void OpenMixer(object sender, RoutedEventArgs e)
+    {
+        HidePanel();
+        ShellHost.Instance.ToggleMixer();
     }
 
     private void Display(object sender, RoutedEventArgs e)

@@ -21,6 +21,40 @@ public partial class SettingsPage : Page
         "#E74856", "#F7630C", "#CA5010", "#FFB900", "#107C10", "#00B294", "#038387", "#00B7C3",
     };
 
+    private static int? _requested;
+    private static SettingsPage? _active;
+    public static Type AudioPage() => OpenSection(3);
+    public static Type ShortcutPage() => OpenSection(4);
+    public static Type BatteryPage() => OpenSection(2);
+
+    private static Type OpenSection(int index)
+    {
+        if (_active != null) _active.SelectCategory(index);
+        else _requested = index;
+        return typeof(SettingsPage);
+    }
+
+    private void ChooseCategory(object sender, RoutedEventArgs e) =>
+        SelectCategory(int.Parse((string)((FrameworkElement)sender).Tag));
+
+    private void SelectCategory(int index)
+    {
+        for (int i = 0; i < Sections.Children.Count; i++)
+        {
+            Sections.Children[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+            ((Wpf.Ui.Controls.Button)Categories.Children[i]).Appearance =
+                i == index ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        }
+    }
+
+    private void NavigationChanged(object sender, RoutedEventArgs e)
+    {
+        AppState.Current.Settings.TopNavigation = TopSwitch.IsChecked == true;
+        CompactSwitch.IsEnabled = !AppState.Current.Settings.TopNavigation;
+        AppState.Current.Save();
+        (Window.GetWindow(this) as MainWindow)?.ApplyNavigation();
+    }
+
     private bool _loading = true;
 
     public SettingsPage()
@@ -40,7 +74,11 @@ public partial class SettingsPage : Page
         }
     }
 
-    private void Page_Unloaded(object sender, RoutedEventArgs e) => UpdateService.Changed -= UpdateText;
+    private void Page_Unloaded(object sender, RoutedEventArgs e)
+    {
+        _active = null;
+        UpdateService.Changed -= UpdateText;
+    }
 
     private void UpdateText()
     {
@@ -140,7 +178,12 @@ public partial class SettingsPage : Page
         Select(BackdropCombo, s.Backdrop);
         Select(RefreshCombo, s.RefreshSeconds.ToString());
         SystemAccentSwitch.IsChecked = string.IsNullOrWhiteSpace(s.AccentColor);
+        _active = this;
+        TopSwitch.IsChecked = s.TopNavigation;
+        CompactSwitch.IsEnabled = !s.TopNavigation;
         CompactSwitch.IsChecked = s.CompactNavigation;
+        SelectCategory(_requested ?? 0);
+        _requested = null;
         TraySwitch.IsChecked = s.CloseToTray;
         StartupSwitch.IsChecked = StartupManager.MonitorEnabled;
         TrayStartSwitch.IsChecked = StartupManager.ManagerEnabled;

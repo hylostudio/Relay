@@ -18,7 +18,7 @@
                 <CheckBox x:Name="Updates" Content="Automatically check for updates"/>
             </StackPanel>
         </Border>
-        <TextBlock Text="You can change these options in Settings, Taskbar and Flyouts." Style="{StaticResource CardDescription}" Margin="0,12,0,20"/>
+        <TextBlock Text="You can change these options in Settings, Battery hub and Flyouts." Style="{StaticResource CardDescription}" Margin="0,12,0,20"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <ui:Button Content="Keep defaults" Click="Skip" Margin="0,0,10,0"/>
             <ui:Button Content="Start using Relay" Appearance="Primary" Click="Apply" IsDefault="True"/>

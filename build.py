@@ -36,7 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 HEADSETCONTROL_VERSION = "4.3.0"
 HEADSETCONTROL_SHA256 = "e371da043710ddb8fc70af77f2ccad1cd03f8c6f49ba423e08764ad7a94a3c40"
 
@@ -257,7 +257,7 @@ def build_native() -> Path:
     link_flags = [
         "/nologo", "/SUBSYSTEM:WINDOWS", "/MACHINE:X64", '/OUT:"Relay.Tray.exe"',
         "user32.lib", "shell32.lib", "advapi32.lib", "setupapi.lib", "hid.lib", "cfgmgr32.lib",
-        "ole32.lib", "oleaut32.lib", "comctl32.lib", "gdi32.lib", "runtimeobject.lib",
+        "ole32.lib", "oleaut32.lib", "comctl32.lib", "dwmapi.lib", "gdi32.lib", "runtimeobject.lib",
         "ws2_32.lib", "uiautomationcore.lib",
     ]
     compiler_signature = "|".join(compile_flags) + "|" + str(vsdevcmd)

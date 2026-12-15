@@ -11,19 +11,25 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar x:Name="TitleBar" Grid.Row="0" Title="Relay" CloseWindowByDoubleClickOnIcon="False">
-            <ui:TitleBar.Icon>
-                <ui:ImageIcon Source="pack://application:,,,/Assets/app.ico" />
-            </ui:TitleBar.Icon>
-        </ui:TitleBar>
-
-        <ui:NavigationView x:Name="RootNavigation" Grid.Row="1"
-                           PaneDisplayMode="Left" OpenPaneLength="264" IsPaneToggleVisible="True"
+        <ui:TitleBar x:Name="TitleBar" Grid.Row="0" Height="44" Title="" CloseWindowByDoubleClickOnIcon="False"/>
+        <StackPanel x:Name="Brand" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    IsHitTestVisible="False" Margin="52,0,0,0">
+            <Image Source="pack://application:,,,/Assets/app.ico" Width="20" Height="20"/>
+            <TextBlock Text="Relay" VerticalAlignment="Center" Margin="9,0,0,0" FontWeight="SemiBold"/>
+        </StackPanel>
+        <ui:Button x:Name="PaneButton" HorizontalAlignment="Left" VerticalAlignment="Center"
+                   Margin="6,0,0,0" Width="36" Height="34" Padding="0" Appearance="Transparent"
+                   Icon="{ui:SymbolIcon Navigation24}" ToolTip="Toggle sidebar" Click="TogglePane"
+                   WindowChrome.IsHitTestVisibleInChrome="True" />
+        <StackPanel x:Name="TopBar" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed" />
+        <ui:NavigationView x:Name="RootNavigation" Grid.Row="2"
+                           PaneDisplayMode="Left" OpenPaneLength="224" IsPaneToggleVisible="False"
                            IsBackButtonVisible="Collapsed" IsTopSeparatorVisible="False" IsFooterSeparatorVisible="False"
-                           TitleBar="{Binding ElementName=TitleBar}" FrameMargin="0" Padding="36,8,36,28"
+                           FrameMargin="0" Padding="24,8,24,28"
                            Transition="FadeInWithSlide" TransitionDuration="220">
             <ui:NavigationView.MenuItems>
                 <!-- Pages are kept after the first visit, so switching back and forth is instant. -->
@@ -36,7 +42,7 @@
                 <ui:NavigationViewItem Content="System tools" Icon="{ui:SymbolIcon Toolbox24}" TargetPageType="{x:Type views:SystemPage}" NavigationCacheMode="Enabled" />
                 <ui:NavigationViewItemHeader Text="Personalization" />
                 <ui:NavigationViewItem Content="Quick panel" Icon="{ui:SymbolIcon GridDots24}" TargetPageType="{x:Type views:PanelPage}" NavigationCacheMode="Enabled" />
-                <ui:NavigationViewItem Content="Taskbar" Icon="{ui:SymbolIcon TextboxAlignBottom24}" TargetPageType="{x:Type views:TaskbarPage}" NavigationCacheMode="Enabled" />
+                <ui:NavigationViewItem Content="Battery hub" Icon="{ui:SymbolIcon TextboxAlignBottom24}" TargetPageType="{x:Type views:TaskbarPage}" NavigationCacheMode="Enabled" />
                 <ui:NavigationViewItem Content="Flyouts" Icon="{ui:SymbolIcon LockMultiple24}" TargetPageType="{x:Type views:FlyoutsPage}" NavigationCacheMode="Enabled" />
             </ui:NavigationView.MenuItems>
             <ui:NavigationView.FooterMenuItems>
@@ -51,6 +57,6 @@
             </ui:NavigationView.ContentOverlay>
         </ui:NavigationView>
 
-        <ui:ContentDialogHost x:Name="RootContentDialog" Grid.Row="0" Grid.RowSpan="2" />
+        <ui:ContentDialogHost x:Name="RootContentDialog" Grid.Row="0" Grid.RowSpan="3" />
     </Grid>
 </ui:FluentWindow>

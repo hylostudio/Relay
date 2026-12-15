@@ -141,18 +141,32 @@ public static class Native
             or "XamlExplorerHostIslandWindow" or "TopLevelWindowForOverflowXamlIsland" or "NotifyIconOverflowWindow";
     }
 
-    /// <summary>A game, video or presentation covers the taskbar's monitor (same rules as the native widget).</summary>
+    [DllImport("user32.dll")] private static extern IntPtr GetTopWindow(IntPtr parent);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+    // Keep in sync with FullscreenOnMonitor in widget.cpp.
     public static bool FullscreenOn(IntPtr taskbar, IntPtr self)
     {
-        IntPtr fg = GetForegroundWindow();
-        if (fg == IntPtr.Zero || fg == self || IsShellWindow(fg)) return false;
-        IntPtr mon = MonitorFromWindow(taskbar, MONITOR_DEFAULTTOPRIMARY);
-        if (MonitorFromWindow(fg, MONITOR_DEFAULTTONULL) != mon) return false;
-        // QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4
-        if (SHQueryUserNotificationState(out int st) == 0 && st is 3 or 4) return true;
-        var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(mon, ref mi) || !GetWindowRect(fg, out var r)) return false;
-        return r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top && r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
+        const int noActivate = 0x08000000, transparent = 0x20, toolWindow = 0x80;
+        const int cloaked = 14;
+        const uint next = 2;
+        var monitor = MonitorFromWindow(taskbar, MONITOR_DEFAULTTOPRIMARY);
+        var screen = MonitorOf(taskbar).rcMonitor;
+        int guard = 0;
+        for (var w = GetTopWindow(IntPtr.Zero); w != IntPtr.Zero && guard++ < 512; w = GetWindow(w, next))
+        {
+            if (w == self || !IsWindowVisible(w) || IsIconic(w) || IsShellWindow(w) ||
+                MonitorFromWindow(w, MONITOR_DEFAULTTONULL) != monitor || !GetWindowRect(w, out var r) || r.IsEmpty) continue;
+            if (DwmGetWindowAttribute(w, cloaked, out int hidden, sizeof(int)) == 0 && hidden != 0) continue;
+            int flags = GetWindowLong(w, -20);
+            if ((flags & (noActivate | transparent)) != 0) continue;
+            if (r.Left <= screen.Left && r.Top <= screen.Top && r.Right >= screen.Right && r.Bottom >= screen.Bottom)
+                return true;
+            if ((flags & toolWindow) != 0 || (GetWindowLong(w, -16) & 0x80000000) != 0) continue;
+            return w == GetForegroundWindow() && SHQueryUserNotificationState(out int state) == 0 && state is 3 or 4;
+        }
+        return false;
     }
 
     /// <summary>Alt+Tab or Task View is open (it dims the screen; overlays on the taskbar should hide meanwhile).</summary>

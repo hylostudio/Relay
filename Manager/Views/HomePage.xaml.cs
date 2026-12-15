@@ -184,6 +184,7 @@ public partial class HomePage : Page
     private void Mixer_Click(object sender, RoutedEventArgs e) => ShellHost.Instance.ToggleMixer();
     private void Mic_Click(object sender, RoutedEventArgs e) => ShellHost.ToggleMute(true);
     private void Output_Click(object sender, RoutedEventArgs e) => ShellHost.ToggleMute(false);
+    private void Audio_Click(object sender, RoutedEventArgs e) => AppState.Current.Navigate(SettingsPage.AudioPage());
     private void Panel_Click(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(PanelPage));
 
     private void OpenLighting_Click(object sender, RoutedEventArgs e) => AppState.Current.Navigate(DeviceSettingsPage.PrepareLighting());
