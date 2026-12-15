@@ -37,7 +37,7 @@ constexpr UINT PLACEHOLDER_ID = 1;
 
 enum MenuId : UINT {
     ID_OPEN_MANAGER = 99, ID_REFRESH = 100, ID_AUTOSTART, ID_HIDE_LAST_KNOWN, ID_WIDGET_BACKGROUND, ID_EXIT, ID_MODE_WIDGET, ID_MODE_TRAY,
-    ID_QUICK_PANEL, ID_CLEAN_TEMP, ID_CLEAN_MEMORY,
+    ID_QUICK_PANEL, ID_CLEAN_TEMP, ID_CLEAN_MEMORY, ID_MIXER,
     ID_DEVICE_FIRST = 1000
 };
 
@@ -95,7 +95,8 @@ struct TrayEntry {
     ULONGLONG lastSeen = 0;
     long long lastBatteryUnix = 0;
     bool added = false;
-    bool lowWarned = false;
+    bool remembered = false;
+    std::wstring alias;
     std::wstring iconSig;    // what the current icon shows, to avoid needless redraws
     HICON icon = nullptr;
 };
@@ -138,14 +139,38 @@ std::wstring ExePath() {
 // Devices the user chose to hide (by key), stored as a REG_MULTI_SZ.
 std::set<std::wstring> g_hidden;
 
-void LoadHidden() {
+std::set<std::wstring> g_forgotten;
+bool g_showOffline, g_dimSleeping, g_trayGlyph;
+
+void LoadKeys(const wchar_t* name, std::set<std::wstring>& keys) {
+    keys.clear();
     DWORD size = 0;
-    if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"HiddenDevices", RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS || !size)
+    if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, name, RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS || !size)
         return;
     std::vector<wchar_t> buf(size / sizeof(wchar_t) + 1, 0);
-    if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, L"HiddenDevices", RRF_RT_REG_MULTI_SZ, nullptr, buf.data(), &size) != ERROR_SUCCESS)
+    if (RegGetValueW(HKEY_CURRENT_USER, kSettingsKey, name, RRF_RT_REG_MULTI_SZ, nullptr, buf.data(), &size) != ERROR_SUCCESS)
         return;
-    for (const wchar_t* p = buf.data(); *p; p += wcslen(p) + 1) g_hidden.insert(p);
+    for (const wchar_t* p = buf.data(); *p; p += wcslen(p) + 1) keys.insert(p);
+}
+
+void LoadDisplayOptions() {
+    LoadKeys(L"HiddenDevices", g_hidden);
+    LoadKeys(L"Forgotten", g_forgotten);
+    g_showOffline = widget::Setting(L"ShowDisconnected", 0) != 0;
+    g_dimSleeping = widget::Setting(L"DimSleeping", 1) != 0;
+    g_trayGlyph = widget::Setting(L"TrayGlyph", 0) != 0;
+    widget::ReloadStyle();
+}
+
+std::wstring ReadAlias(const std::wstring& key) {
+    wchar_t buffer[96]{};
+    DWORD size = sizeof(buffer);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Relay\\Names", key.c_str(),
+        RRF_RT_REG_SZ, nullptr, buffer, &size) == ERROR_SUCCESS ? buffer : L"";
+}
+
+const std::wstring& DisplayName(const TrayEntry& e) {
+    return e.alias.empty() ? e.st.name : e.alias;
 }
 
 void SaveHidden() {
@@ -158,7 +183,7 @@ void SaveHidden() {
 bool IsHidden(const std::wstring& key) { return g_hidden.count(key) != 0; }
 
 bool IsEntryHidden(const TrayEntry& e) {
-    return IsHidden(e.st.key) || (g_hideLastKnown && (e.st.asleep || (e.st.percent < 0 && e.lastPct >= 0)));
+    return g_forgotten.count(e.st.key) || IsHidden(e.st.key) || (g_hideLastKnown && (e.st.asleep || (e.st.percent < 0 && e.lastPct >= 0)));
 }
 
 // The last battery level seen per device survives a restart: a mouse that is asleep when Relay starts
@@ -253,7 +278,7 @@ HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barCol
     int bx0 = 0, by0 = 0, bx1 = -1, by1 = -1;
     for (int fh = textH * 2; fh >= 6; fh--) {
         HFONT f = CreateFontW(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                              ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+                              ANTIALIASED_QUALITY, DEFAULT_PITCH, g_trayGlyph ? L"Segoe MDL2 Assets" : L"Segoe UI");
         HGDIOBJ oldF = SelectObject(dc, f);
         SetTextCharacterExtra(dc, text.size() >= 3 ? -1 : 0);
         memset(sbits, 0, (size_t)W * H * 4);
@@ -318,7 +343,9 @@ HICON RenderIcon(const std::wstring& text, int barPct, Rgb textColor, Rgb barCol
 
 Rgb Foreground() { return g_lightTaskbar ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 }; }
 
-HICON IconFor(int pct, bool charging, bool dim) {
+wchar_t KindGlyph(DeviceKind kind, bool bluetooth);
+
+HICON IconFor(int pct, bool charging, bool dim, const DeviceStatus& status) {
     Rgb fg = Foreground();
     Rgb bar = charging        ? Rgb{ 0, 170, 255 }
             : pct <= LOW_BATTERY ? Rgb{ 232, 32, 48 }
@@ -326,6 +353,7 @@ HICON IconFor(int pct, bool charging, bool dim) {
                               : Rgb{ 30, 190, 90 };
     Rgb text = (!charging && pct >= 0 && pct <= LOW_BATTERY) ? Rgb{ 240, 50, 60 } : fg;
     std::wstring t = pct < 0 ? L"?" : std::to_wstring(pct);
+    if (g_trayGlyph) t.assign(1, KindGlyph(status.kind, status.via == L"Bluetooth"));
     return RenderIcon(t, pct, text, bar, dim);
 }
 
@@ -413,6 +441,7 @@ void WriteSnapshot(const std::vector<HidDeviceInfo>& hidDevices) {
         if (!first) json += L",";
         first = false;
         json += L"{\"key\":" + JsonQuote(e.st.key)
+            + L",\"remembered\":" + std::wstring(e.remembered ? L"true" : L"false")
             + L",\"name\":" + JsonQuote(e.st.name)
             + L",\"via\":" + JsonQuote(e.st.via)
             + L",\"kind\":" + JsonQuote(KindName(e.st.kind))
@@ -503,8 +532,7 @@ void ManagerAction(const wchar_t* eventName, const wchar_t* arg) {
     if (!SignalManager(eventName)) LaunchManager(arg);
 }
 
-void TrayCall(DWORD msg, UINT uid, HICON icon, const std::wstring& tip, const wchar_t* infoTitle = nullptr,
-              const std::wstring& info = L"") {
+void TrayCall(DWORD msg, UINT uid, HICON icon, const std::wstring& tip) {
     NOTIFYICONDATAW nid{ sizeof(nid) };
     nid.hWnd = g_hwnd;
     nid.uID = uid;
@@ -512,12 +540,6 @@ void TrayCall(DWORD msg, UINT uid, HICON icon, const std::wstring& tip, const wc
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = icon;
     CopyTip(nid.szTip, ARRAYSIZE(nid.szTip), tip);
-    if (infoTitle) {
-        nid.uFlags |= NIF_INFO;
-        CopyTip(nid.szInfoTitle, ARRAYSIZE(nid.szInfoTitle), infoTitle);
-        CopyTip(nid.szInfo, ARRAYSIZE(nid.szInfo), info);
-        nid.dwInfoFlags = NIIF_WARNING;
-    }
     Shell_NotifyIconW(msg, &nid);
     if (msg == NIM_ADD) {
         nid.uVersion = NOTIFYICON_VERSION_4;
@@ -539,30 +561,23 @@ void UpdatePlaceholder() {
 
 void ApplyEntry(TrayEntry& e) {
     const auto& s = e.st;
-    bool visible = s.connected && !g_useWidget && !IsEntryHidden(e);
+    bool visible = (s.connected || g_showOffline) && !g_useWidget && !IsEntryHidden(e);
     if (!visible) {
         if (e.added) { TrayDelete(e.uid); e.added = false; }
         return;
     }
     int shown = s.percent >= 0 ? s.percent : e.lastPct;
-    bool dim = s.percent < 0;
+    bool dim = !s.connected || (g_dimSleeping && (s.asleep || s.percent < 0));
     std::wstring sig = std::to_wstring(shown) + (s.charging ? L"c" : L"") + (dim ? L"d" : L"") + (g_lightTaskbar ? L"l" : L"k");
     if (sig != e.iconSig || !e.icon) {
         if (e.icon) DestroyIcon(e.icon);
-        e.icon = IconFor(shown, s.charging, dim);
+        e.icon = IconFor(shown, s.charging, dim, s);
         e.iconSig = sig;
     }
-    std::wstring tip = s.name + L"\n" + StatusText(e);
+    std::wstring tip = DisplayName(e) + L"\n" + StatusText(e);
 
-    const wchar_t* infoTitle = nullptr;
-    std::wstring info;
-    if (s.charging || shown > LOW_BATTERY + 10) e.lowWarned = false;
-    if (!s.charging && s.percent >= 0 && s.percent <= LOW_BATTERY && !e.lowWarned) {
-        e.lowWarned = true;
-        infoTitle = L"Low battery";
-        info = s.name + L": " + (!s.levelText.empty() ? s.levelText : std::to_wstring(s.percent) + L"%") + (s.source.find(L"Estimated") == 0 ? L" (estimated)" : L"");
-    }
-    TrayCall(e.added ? NIM_MODIFY : NIM_ADD, e.uid, e.icon, tip, infoTitle, info);
+    // The manager owns alert thresholds and discharge state in both display modes.
+    TrayCall(e.added ? NIM_MODIFY : NIM_ADD, e.uid, e.icon, tip);
     e.added = true;
 }
 
@@ -581,7 +596,7 @@ void UpdateWidget() {
     if (!g_useWidget) return;
     std::vector<const TrayEntry*> list;
     for (auto& [k, e] : g_entries)
-        if (e.st.connected && !IsEntryHidden(e)) list.push_back(&e);
+        if ((e.st.connected || g_showOffline) && !IsEntryHidden(e)) list.push_back(&e);
     std::sort(list.begin(), list.end(), [](const TrayEntry* a, const TrayEntry* b) {
         int ka = KindOrder(a->st.kind), kb = KindOrder(b->st.kind);
         return ka != kb ? ka < kb : a->st.name < b->st.name;
@@ -596,12 +611,15 @@ void UpdateWidget() {
         if (e->st.percent >= 0) it.text = e->st.levelText;
         else if (e->lastPct >= 0 && e->st.source.find(L"Estimated") == 0) it.text = L"~" + std::to_wstring(e->lastPct) + L"%";
         it.charging = e->st.charging;
-        it.dim = e->st.percent < 0;
+        it.dim = !e->st.connected || (g_dimSleeping && (e->st.asleep || e->st.percent < 0));
+        it.vid = e->st.vid;
+        it.via = e->st.via;
+        it.offline = !e->st.connected;
         it.low = !it.charging && it.percent >= 0 && it.percent <= LOW_BATTERY;
         it.bluetooth = e->st.via == L"Bluetooth";
         items.push_back(it);
         if (!tip.empty()) tip += L"\n";
-        tip += e->st.name + L": " + StatusText(*e);
+        tip += DisplayName(*e) + L": " + StatusText(*e);
     }
     if (tip.empty()) tip = L"Relay: no devices with battery info found";
     widget::SetItems(items, tip);
@@ -616,10 +634,17 @@ void OnResults(std::vector<DeviceStatus>& results) {
         auto& e = g_entries[s.key];
         if (!e.uid) {
             e.uid = StableId(s.key);
+            e.alias = ReadAlias(s.key);
             e.lastPct = LoadLastKnown(s.key);
         }
         e.st = s;
-        if (s.percent >= 0 && !s.asleep) {
+        e.remembered = false;
+        if (!s.connected || s.asleep || s.percent > 100) {
+            e.st.percent = -1;
+            e.st.levelText.clear();
+            e.st.charging = false;
+        }
+        if (e.st.percent >= 0 && !g_forgotten.count(s.key)) {
             e.lastBatteryUnix = (long long)std::time(nullptr);
             if (s.percent != e.lastPct) SaveLastKnown(s.key, s.percent);
             e.lastPct = s.percent;
@@ -636,11 +661,24 @@ void OnResults(std::vector<DeviceStatus>& results) {
         if (inGrace) {
             e.st.percent = -1;
             e.st.asleep = true;
+            e.st.levelText.clear();
             e.st.charging = false;
             e.st.millivolts = 0;
             ApplyEntry(e);
         }
-        if (!seen.count(it->first) && !inGrace) {
+        if (!seen.count(it->first) && !inGrace && !g_forgotten.count(it->first) &&
+            GetTickCount64() - e.lastSeen < 24ULL * 3600000) {
+            if (!e.remembered) {
+                e.remembered = true;
+                e.st.connected = e.st.asleep = e.st.charging = false;
+                e.st.percent = -1;
+                e.st.levelText.clear();
+                e.st.detail.clear();
+                e.st.millivolts = 0;
+                ApplyEntry(e);
+            }
+            ++it;
+        } else if (!seen.count(it->first) && !inGrace) {
             if (it->second.added) TrayDelete(it->second.uid);
             if (it->second.icon) DestroyIcon(it->second.icon);
             it = g_entries.erase(it);
@@ -809,13 +847,15 @@ void ShowMenu() {
 
     AddItem(m, MF_STRING, ID_OPEN_MANAGER, L"Open Relay", 0xE80F);
     AddItem(m, MF_STRING, ID_QUICK_PANEL, L"Quick panel", 0xE8A9);
+    AddItem(m, MF_STRING, ID_MIXER, L"Volume mixer", 0xE767);
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
 
     std::vector<std::wstring> keys;  // menu id ID_DEVICE_FIRST + i -> device key
     if (g_entries.empty()) AddItem(m, MF_STRING | MF_GRAYED, 0, L"No wireless devices found", 0xE772);
     for (auto& [k, e] : g_entries) {
-        std::wstring line = e.st.name + L"\t" + StatusText(e);
-        if (IsHidden(k)) line = e.st.name + L" (hidden)\t" + StatusText(e);
+        if (g_forgotten.count(k) || (e.remembered && !g_showOffline)) continue;
+        std::wstring line = DisplayName(e) + L"\t" + StatusText(e);
+        if (IsHidden(k)) line = DisplayName(e) + L" (hidden)\t" + StatusText(e);
         AddItem(m, MF_STRING, ID_DEVICE_FIRST + (UINT)keys.size(), line, KindGlyph(e.st.kind, e.st.via == L"Bluetooth"));
         keys.push_back(k);
     }
@@ -850,6 +890,7 @@ void ShowMenu() {
     switch (cmd) {
         case ID_OPEN_MANAGER: OpenManager(); break;
         case ID_QUICK_PANEL: OpenQuickPanel(); break;
+        case ID_MIXER: ManagerAction(L"Local\\RelayManagerMixer", L"--mixer"); break;
         case ID_CLEAN_TEMP: ManagerAction(kManagerCleanTempEvent, L"--clean-temp"); break;
         case ID_CLEAN_MEMORY: ManagerAction(kManagerCleanMemoryEvent, L"--clean-memory"); break;
         case ID_REFRESH: SetEvent(g_refreshEvt); break;
@@ -956,8 +997,15 @@ void ReloadSettings() {
     g_hideLastKnown = LoadHideLastKnown();
     g_widgetBackground = LoadWidgetBackground();
     g_safeMode = false;  // an explicit choice in the manager overrides the session fallback
-    g_hidden.clear();
-    LoadHidden();
+    LoadDisplayOptions();
+    for (auto& [key, entry] : g_entries) {
+        entry.alias = ReadAlias(key);
+        entry.iconSig.clear();
+        if (g_forgotten.count(key)) {
+            entry.lastPct = -1;
+            entry.lastBatteryUnix = 0;
+        }
+    }
     widget::SetBackground(g_widgetBackground);
     Reconcile();
     for (auto& [k, e] : g_entries) ApplyEntry(e);
@@ -1164,7 +1212,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     g_basePollMs = LoadPollMs();
     g_pollMs = g_basePollMs;
     widget::SetBackground(g_widgetBackground);  // remembered by the widget across re-creation
-    LoadHidden();
+    LoadDisplayOptions();
     Reconcile();
     UpdatePlaceholder();
     SetTimer(g_hwnd, TIMER_WIDGET, 1000, nullptr);

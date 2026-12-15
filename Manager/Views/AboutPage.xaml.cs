@@ -19,7 +19,7 @@ public partial class AboutPage : Page
         try
         {
             using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Relay/1.2");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Relay/1.3");
             using var doc = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync($"https://api.github.com/repos/hylostudio/Relay/releases/tags/v{v?.Major}.{v?.Minor}.{v?.Build}"));
             ReleaseTitle.Text = doc.RootElement.GetProperty("name").GetString() ?? "Changelog";
             ReleaseNotes.Text = doc.RootElement.GetProperty("body").GetString() ?? "No release notes.";

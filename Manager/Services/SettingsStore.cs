@@ -21,15 +21,30 @@ public static class SettingsStore
         ManagerSettings settings;
         try
         {
-
-            settings = File.Exists(SettingsPath)
-                ? JsonSerializer.Deserialize<ManagerSettings>(File.ReadAllText(SettingsPath), JsonOptions) ?? new ManagerSettings()
-                : new ManagerSettings();
+            if (File.Exists(SettingsPath))
+            {
+                using var file = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+                settings = file.Deserialize<ManagerSettings>(JsonOptions) ?? new();
+                // Existing installs predate the welcome screen.
+                if (!file.RootElement.TryGetProperty("setupComplete", out _))
+                {
+                    settings.SetupComplete = true;
+                    settings.NotifyFull = settings.NotifyCharging = settings.DeviceFlyouts;
+                }
+            }
+            else settings = new();
         }
         catch
         {
             settings = new ManagerSettings();
         }
+        settings.DeviceNames ??= new();
+        settings.Forgotten ??= new();
+        settings.AlertLevels ??= new();
+        settings.HiddenPanelItems ??= new();
+        settings.Shortcuts ??= new();
+        settings.PanelColumns = Math.Clamp(settings.PanelColumns, 2, 4);
+        if (settings.UpdateIntervalHours is not (1 or 6 or 12 or 24)) settings.UpdateIntervalHours = 6;
         settings.Lighting ??= new RgbSettings();
         settings.Macros ??= new();
         foreach (var m in settings.Macros) m.Steps ??= new();
@@ -38,7 +53,6 @@ public static class SettingsStore
         settings.MediaCardWidth = Math.Clamp(settings.MediaCardWidth, 200, 420);
         settings.StorageThresholdPercent = Math.Clamp(settings.StorageThresholdPercent, 50, 99);
         if (settings.MediaCardPosition is not ("Auto" or "Left" or "Right")) settings.MediaCardPosition = "Auto";
-        // Fix5 and older stored a palette name; map the dark/light ones onto the Fluent themes.
         if (!string.IsNullOrEmpty(settings.ThemePreset))
         {
             if (settings.ThemePreset is "Light") settings.Theme = "Light";
@@ -61,7 +75,6 @@ public static class SettingsStore
     {
         try
         {
-
             if (!File.Exists(SnapshotPath)) return null;
             // The monitor replaces the file atomically; share flags keep us from blocking its rename.
             using var stream = new FileStream(SnapshotPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

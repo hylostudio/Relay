@@ -43,6 +43,9 @@ Battery support is not the same as full device configuration. Entries below desc
 | **Flydigi** | Vader 5 Pro / 黑武士 5 Pro (`37D7:2401`), 2.4 GHz receiver or USB | Vendor HID info query on `FFA0:0001`; 0–5 battery level mapped to 0–100% in 20% steps, with charging state; no Space Station service required |
 | **GameSir** | Nova Lite, Nova 2, Nova 2 Lite on the 2.4 GHz receiver; Nova 2 Lite on USB; G7 Pro (tested: Zenless Zone Zero edition, receiver `3537:105E`) and other GameSir pads in Xbox (GIP) mode; Cyclone 2 (XInput mode, receiver or cable) | Vendor device-info query (usage page FF7A); Windows.Gaming.Input battery report (real %) in Xbox mode; Cyclone 2: vendor battery request (usage page FFF0) |
 | **Samsung** | Galaxy Buds, Buds+, Buds Live, Buds Pro, Buds2, Buds2 Pro, Buds FE, Buds Core, Buds3 / Buds3 Pro / Buds3 FE (Bluetooth) | Status frame the earbuds push on Samsung's RFCOMM (SPP) service, read-only. The tray shows the lower earbud; the tooltip lists left, right and case. The Galaxy Buds app must be closed |
+| **8BitDo, HORI, PowerA and PDP** | Controllers whose Windows.Gaming.Input battery reports include remaining and full capacity | Experimental. Windows must expose the controller under a recognised vendor ID. Firmware, USB mode and receiver type affect availability. |
+| **System battery** | Laptops, tablets and Windows-managed backup batteries | Optional aggregate Windows power status. Enable under Taskbar. |
+| **USB power devices** | HID battery systems exposing percentage state of charge | Experimental read-only field detection. Enable standard and additional HID fields under Taskbar. |
 | **Xbox** | Controllers on the Xbox Wireless adapter, USB or Bluetooth; headsets plugged into a controller | Windows.Gaming.Input battery report (real %), XInput fallback |
 | **Apple AirPods / Beats** | AirPods Pro 3 (tested), AirPods, AirPods Pro, AirPods Max and Beats earbuds connected to the PC | BLE "proximity pairing" broadcasts (left, right, case; 10% steps), matched to the connected model |
 | **Phones (Phone Link)** | Any Android phone linked with Microsoft Phone Link, over Wi-Fi or Bluetooth (tested: Nothing Phone (4a) Pro) | Battery from Phone Link's Windows 11 Start menu card (`StartMenuCompanion.json`); no Bluetooth needed |
@@ -60,4 +63,4 @@ The standard F75 is supported experimentally over USB and its 2.4 GHz receiver (
 
 ## Configuration
 
-Native AULA F75 and MageGee SKY81/eVision keyboard configuration is experimental; Compx mice have model-dependent settings. Other lighting devices may work through an independently installed OpenRGB server. ISY IGH-5000 does not report battery over its USB receiver; Bluetooth or opt-in usage estimates are alternatives. See the protocol guides in this directory.
+Native AULA F75 and eVision keyboard configuration is experimental; Compx mice have model-dependent settings. Other lighting devices may work through an independently installed OpenRGB server. ISY IGH-5000 does not report battery over its USB receiver; Bluetooth or opt-in usage estimates are alternatives. See the protocol guides in this directory.

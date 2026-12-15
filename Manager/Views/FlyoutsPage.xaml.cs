@@ -20,6 +20,10 @@ public partial class FlyoutsPage : Page
     {
         var s = AppState.Current.Settings;
         _loading = true;
+        Smart.IsChecked = s.SmartAlerts;
+        Repeat.IsChecked = s.WarnAgain;
+        Charging.IsChecked = s.NotifyCharging;
+        Full.IsChecked = s.NotifyFull;
         LockSwitch.IsChecked = s.LockKeyFlyouts;
         CapsCheck.IsChecked = s.LockKeyCaps;
         NumCheck.IsChecked = s.LockKeyNum;
@@ -43,7 +47,8 @@ public partial class FlyoutsPage : Page
         var s = AppState.Current.Settings;
         LowText.Text = $"Warn at {s.LowBatteryPercent}% or less";
         DurationText.Text = $"{s.FlyoutDurationMs / 1000.0:0.0} seconds";
-        bool anyOn = s.LockKeyFlyouts || s.DeviceFlyouts || s.LowBatteryFlyouts;
+        Repeat.IsEnabled = s.SmartAlerts && s.LowBatteryFlyouts;
+        bool anyOn = s.NotifyFull || s.NotifyCharging || s.LockKeyFlyouts || s.DeviceFlyouts || s.LowBatteryFlyouts;
         BackgroundInfo.IsOpen = anyOn && !StartupManager.ManagerEnabled;
     }
 
@@ -51,6 +56,10 @@ public partial class FlyoutsPage : Page
     {
         if (_loading) return;
         var s = AppState.Current.Settings;
+        s.SmartAlerts = Smart.IsChecked == true;
+        s.WarnAgain = Repeat.IsChecked == true;
+        s.NotifyCharging = Charging.IsChecked == true;
+        s.NotifyFull = Full.IsChecked == true;
         s.LockKeyFlyouts = LockSwitch.IsChecked == true;
         s.LockKeyCaps = CapsCheck.IsChecked == true;
         s.LockKeyNum = NumCheck.IsChecked == true;
@@ -62,6 +71,14 @@ public partial class FlyoutsPage : Page
         AppState.Current.Save();
         FlyoutService.Instance.ApplySettings();
         UpdateTexts();
+    }
+
+    private void ResetLevels(object sender, RoutedEventArgs e)
+    {
+        if (System.Windows.MessageBox.Show("Remove all individual warning levels?", "Relay",
+            System.Windows.MessageBoxButton.YesNo, MessageBoxImage.Question, System.Windows.MessageBoxResult.No) != System.Windows.MessageBoxResult.Yes) return;
+        AppState.Current.Settings.AlertLevels.Clear();
+        AppState.Current.Save();
     }
 
     private void Slider_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)

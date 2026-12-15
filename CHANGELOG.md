@@ -1,3 +1,13 @@
+# Relay 1.3.0
+
+- Pick a layout for the quick panel, choose audio devices and assign shortcuts. Open the volume mixer from the tray, Home or the panel.
+- Rename devices and set individual battery alerts. The history chart covers a day, a week or 30 days. Pause recording or clear readings from Settings.
+- Choose a taskbar style, show the strip on additional monitors and control how sleeping or disconnected devices appear.
+- Added experimental Windows battery reports for 8BitDo, HORI, PDP and PowerA controllers, plus optional system battery and USB power device readings.
+- Set an update schedule independently from automatic installation. The setup screen appears on new installations.
+- Removed the model-specific 75% keyboard profile. Generic eVision detection remains available.
+- Thanks to krisgfx9 for the mixer and battery design references. See [credits](docs/credits.md).
+
 # Relay 1.2.0
 
 - Compact solid battery popup with device icons.

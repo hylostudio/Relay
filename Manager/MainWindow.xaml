@@ -35,6 +35,7 @@
                 <ui:NavigationViewItem Content="PC specifications" Icon="{ui:SymbolIcon DeveloperBoard24}" TargetPageType="{x:Type views:HardwarePage}" NavigationCacheMode="Enabled" />
                 <ui:NavigationViewItem Content="System tools" Icon="{ui:SymbolIcon Toolbox24}" TargetPageType="{x:Type views:SystemPage}" NavigationCacheMode="Enabled" />
                 <ui:NavigationViewItemHeader Text="Personalization" />
+                <ui:NavigationViewItem Content="Quick panel" Icon="{ui:SymbolIcon GridDots24}" TargetPageType="{x:Type views:PanelPage}" NavigationCacheMode="Enabled" />
                 <ui:NavigationViewItem Content="Taskbar" Icon="{ui:SymbolIcon TextboxAlignBottom24}" TargetPageType="{x:Type views:TaskbarPage}" NavigationCacheMode="Enabled" />
                 <ui:NavigationViewItem Content="Flyouts" Icon="{ui:SymbolIcon LockMultiple24}" TargetPageType="{x:Type views:FlyoutsPage}" NavigationCacheMode="Enabled" />
             </ui:NavigationView.MenuItems>

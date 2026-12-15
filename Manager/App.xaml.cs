@@ -62,9 +62,9 @@ public partial class App : Application
             return;
         }
 
-        bool battery = Has("--battery");
+        bool battery = Has("--battery"), mixer = Has("--mixer");
         bool flyout = Has("--flyout"), cleanTemp = Has("--clean-temp"), cleanMemory = Has("--clean-memory");
-        bool background = Has("--background") || battery || flyout || cleanTemp || cleanMemory;
+        bool background = Has("--background") || mixer || battery || flyout || cleanTemp || cleanMemory;
         StartPage = ParsePage(args);
 
         _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out bool createdNew);
@@ -80,7 +80,8 @@ public partial class App : Application
         if (!createdNew)
         {
             // Already running (maybe only in the tray): hand the request over and leave.
-            if (battery) ShellHost.Signal(ShellHost.BatteryEventName);
+            if (mixer) ShellHost.Signal(ShellHost.MixerEventName);
+            else if (battery) ShellHost.Signal(ShellHost.BatteryEventName);
             else if (flyout) ShellHost.Signal(ShellHost.FlyoutEventName);
             else if (cleanTemp) ShellHost.Signal(ShellHost.CleanTempEventName);
             else if (cleanMemory) ShellHost.Signal(ShellHost.CleanMemoryEventName);
@@ -98,6 +99,7 @@ public partial class App : Application
         try
         {
             StartApp(battery, flyout, cleanTemp, cleanMemory, background);
+            if (mixer) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, ShellHost.Instance.ToggleMixer);
         }
         catch (Exception ex)
         {
@@ -123,7 +125,7 @@ public partial class App : Application
         var window = new MainWindow();
         MainWindow = window;
         ShellHost.Instance.Start();
-        _ = UpdateService.Check();
+        UpdateService.Schedule(checkNow: true);
         if (!background) window.Show();
         else
         {
@@ -240,6 +242,7 @@ public partial class App : Application
             "mouse" => DeviceSettingsPage.Prepare(null, "mouse"),
             "macros" => typeof(MacrosPage),
             "system" => typeof(SystemPage),
+            "panel" => typeof(PanelPage),
             "taskbar" => typeof(TaskbarPage),
             "flyouts" => typeof(FlyoutsPage),
             "settings" => typeof(SettingsPage),

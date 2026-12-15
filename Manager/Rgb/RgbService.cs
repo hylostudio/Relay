@@ -93,7 +93,7 @@ public sealed class RgbService : IDisposable
     {
         var list = new List<IRgbDevice>();
 
-        // Native: eVision keyboards (MageGee SKY81 and relatives).
+        // Native: eVision keyboards.
         try
         {
             var collections = HidCollection.Enumerate(EVisionModels.Vendors);

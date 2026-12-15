@@ -13,7 +13,7 @@ public enum EVisionDialect
 }
 
 /// <summary>
-/// Native driver for eVision keyboards (MageGee SKY81 320F:5123 and relatives).
+/// Native driver for eVision keyboards.
 ///
 /// Detection is done in two steps: the HID identity (vendor usage page FF1C, 64-byte reports) picks
 /// the endpoint, then a read-only capabilities request decides the dialect. Only a keyboard that

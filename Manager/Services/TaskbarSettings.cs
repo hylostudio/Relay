@@ -15,7 +15,47 @@ public static class TaskbarSettings
     /// <summary>How often the native monitor polls (sleeping devices are re-checked every 20 s regardless).</summary>
     public static int PollSeconds { get => Math.Clamp(Get("PollSeconds", 60), 15, 600); set => Set("PollSeconds", Math.Clamp(value, 15, 600)); }
 
-    private static int Get(string name, int fallback)
+    public static bool ShowDisconnected => Get("ShowDisconnected", 0) != 0;
+    public static bool Flag(string name, bool fallback = false) => Get(name, fallback ? 1 : 0) != 0;
+
+    public static HashSet<string> Hidden()
+    {
+        using var root = Registry.CurrentUser.OpenSubKey(KeyPath);
+        return new(root?.GetValue("HiddenDevices") as string[] ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static void SetVisible(string key, bool visible)
+    {
+        var hidden = Hidden();
+        if (visible) hidden.Remove(key);
+        else hidden.Add(key);
+        using var root = Registry.CurrentUser.CreateSubKey(KeyPath);
+        root.SetValue("HiddenDevices", hidden.ToArray(), RegistryValueKind.MultiString);
+        Commit();
+    }
+
+    public static void WriteProfile(Models.ManagerSettings settings, string? removedKey = null)
+    {
+        using var root = Registry.CurrentUser.CreateSubKey(KeyPath);
+        using var names = root.CreateSubKey("Names");
+        foreach (var (id, name) in settings.DeviceNames)
+            if (id.StartsWith("battery:")) names.SetValue(id[8..], name);
+        root.SetValue("Forgotten", settings.Forgotten.Where(id => id.StartsWith("battery:"))
+            .Select(id => id[8..]).ToArray(), RegistryValueKind.MultiString);
+        if (removedKey != null)
+        {
+            names.DeleteValue(removedKey, false);
+            if (settings.Forgotten.Contains("battery:" + removedKey))
+            {
+                using var levels = root.OpenSubKey("LastKnown", true);
+                levels?.DeleteValue(removedKey, false);
+                SetVisible(removedKey, true);
+            }
+        }
+        Commit();
+    }
+
+    internal static int Get(string name, int fallback)
     {
         try
         {
@@ -25,7 +65,7 @@ public static class TaskbarSettings
         catch { return fallback; }
     }
 
-    private static void Set(string name, int value)
+    internal static void Set(string name, int value)
     {
         using var key = Registry.CurrentUser.CreateSubKey(KeyPath, true);
         key?.SetValue(name, value, RegistryValueKind.DWord);

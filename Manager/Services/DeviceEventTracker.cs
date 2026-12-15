@@ -7,29 +7,27 @@ public enum DeviceEventKind { Connected, Disconnected, ChargingStarted, LowBatte
 /// <summary>Something worth a flyout. <see cref="Percent"/> is -1 when unknown.</summary>
 public sealed record DeviceEvent(DeviceEventKind Kind, string Name, string Category, int Percent);
 
-/// <summary>
-/// Turns successive device snapshots into connect / disconnect / charging / low-battery events,
-/// without the noise:
-/// <list type="bullet">
-/// <item>A wireless mouse or headset that goes to sleep is still there: no "disconnected" when it
-/// dozes off and no "connected" when you move it again. A sleeping mouse and one that is switched off
-/// look the same to its receiver, so by default only the device disappearing (receiver unplugged,
-/// Bluetooth link closed) counts as a disconnect; <see cref="RadioOfflineIsDisconnect"/> changes that.</item>
-/// <item>A real disconnect is reported only after the device stayed away for a grace period, so a
-/// flaky radio link does not flash flyouts.</item>
-/// <item>"Battery low" is shown once per discharge. It is shown again only after the device charged
-/// (or rose 5 % above the limit), plus once more at a critical level.</item>
-/// <item>Wired keyboards, mice and headsets (no battery) get connect / disconnect events from their
-/// USB presence.</item>
-/// </list>
-/// Pure logic with an injectable clock, so it is covered by tests.
-/// </summary>
+public sealed record AlertPolicy(
+    int DefaultLevel, bool Smart = true, bool FollowUp = true,
+    IReadOnlyDictionary<string, int>? Overrides = null,
+    IReadOnlySet<string>? Hidden = null, int MaxAgeSeconds = 300)
+{
+    public int Level(string key)
+    {
+        if (Hidden?.Contains(key) == true) return 0;
+        int level = Smart && Overrides != null && Overrides.TryGetValue("battery:" + key, out var value)
+            ? value : DefaultLevel;
+        return level == 0 ? 0 : Math.Clamp(level, 5, 40);
+    }
+}
+
 public sealed class DeviceEventTracker
 {
     private sealed class BatteryState
     {
         public string Name = "", Category = "";
-        public bool Present, Reported, Charging, LowWarned, CriticalWarned;
+        public bool Present, Reported, Charging, FullReported, Hidden;
+        public int WarningStage, LastLimit = -1;
         public DateTime AwaySince = DateTime.MinValue;
         public int Percent = -1;
     }
@@ -45,37 +43,48 @@ public sealed class DeviceEventTracker
     private readonly Dictionary<string, WiredState> _wired = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<DateTime> _clock;
     private bool _primed;
+    public IReadOnlyDictionary<string, string>? Names { get; set; }
 
     public DeviceEventTracker(Func<DateTime>? clock = null) => _clock = clock ?? (() => DateTime.UtcNow);
 
     /// <summary>A device must stay away this long before "disconnected" is shown.</summary>
     public TimeSpan DisconnectGrace { get; set; } = TimeSpan.FromSeconds(25);
-    public int CriticalPercent { get; set; } = 5;
+    public void Forget(string id)
+    {
+        if (id.StartsWith("battery:")) _battery.Remove(id[8..]);
+        if (id.StartsWith("hid:")) _wired.Remove(id[4..]);
+    }
+
     /// <summary>Also report "disconnected" when the receiver says its device went offline (it may only be asleep).</summary>
     public bool RadioOfflineIsDisconnect { get; set; }
 
     /// <summary>Feeds one snapshot; returns the events to show (none for the very first snapshot).</summary>
-    public List<DeviceEvent> Update(BatterySnapshot snapshot, int lowPercent)
+    public List<DeviceEvent> Update(BatterySnapshot snapshot, int lowPercent) =>
+        Update(snapshot, new AlertPolicy(lowPercent));
+
+    public List<DeviceEvent> Update(BatterySnapshot snapshot, AlertPolicy policy)
     {
         var events = new List<DeviceEvent>();
         var now = _clock();
         bool first = !_primed;
         _primed = true;
-        int low = Math.Clamp(lowPercent, 5, 50);
+        long unix = new DateTimeOffset(now).ToUnixTimeSeconds();
 
         // ---- battery devices (wireless) ----
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in snapshot.Devices)
         {
             seen.Add(d.Key);
+            bool hidden = policy.Hidden?.Contains(d.Key) == true;
             // Asleep = still paired, just dozing. An offline radio is usually a sleeping device as well.
-            bool present = RadioOfflineIsDisconnect ? d.Connected || d.Asleep : true;
+            bool present = !d.Remembered && (!RadioOfflineIsDisconnect || d.Connected || d.Asleep);
             if (!_battery.TryGetValue(d.Key, out var st))
             {
                 st = new BatteryState { Reported = present, Percent = -2 };  // -2: no reading seen yet
                 _battery[d.Key] = st;
-                if (present && !first) events.Add(new DeviceEvent(DeviceEventKind.Connected, Name(d), d.Kind, d.Percent));
+                if (present && !first && !hidden) events.Add(new DeviceEvent(DeviceEventKind.Connected, Name(d), d.Kind, d.Percent));
             }
+            st.Hidden = hidden;
             st.Name = Name(d);
             st.Category = d.Kind;
 
@@ -85,39 +94,41 @@ public sealed class DeviceEventTracker
                 if (!st.Reported)
                 {
                     st.Reported = true;
-                    if (!first) events.Add(new DeviceEvent(DeviceEventKind.Connected, st.Name, st.Category, d.Percent));
+                    if (!first && !hidden) events.Add(new DeviceEvent(DeviceEventKind.Connected, st.Name, st.Category, d.Percent));
                 }
             }
             else MarkAway(st, now, events);
             st.Present = present;
 
-            // Battery state only from fresh readings (a sleeping device reports no level).
-            if (!d.Connected || d.Percent < 0 || d.Asleep) continue;
-            if (!d.Source.StartsWith("Estimated") && d.Charging && !st.Charging && !first)
-                events.Add(new DeviceEvent(DeviceEventKind.ChargingStarted, st.Name, st.Category, d.Percent));
-            if (!d.Source.StartsWith("Estimated") && !d.Charging && st.Charging && d.Percent >= 100 && !first)
-                events.Add(new DeviceEvent(DeviceEventKind.Charged, st.Name, st.Category, d.Percent));
+            if (!d.Connected || d.Asleep || d.Percent is < 0 or > 100 ||
+                d.Source.StartsWith("Estimated", StringComparison.OrdinalIgnoreCase) ||
+                d.LastBatteryUnix <= 0 || d.LastBatteryUnix > unix + 5 ||
+                unix - d.LastBatteryUnix > policy.MaxAgeSeconds) continue;
+
+            bool began = d.Charging && !st.Charging;
+            bool full = d.Percent == 100 && st.Charging && st.Percent < 100 && !st.FullReported;
+            if (began) st.FullReported = false;
+            if (full) st.FullReported = true;
+            if (!first && !hidden)
+            {
+                if (began) events.Add(new(DeviceEventKind.ChargingStarted, st.Name, st.Category, d.Percent));
+                if (full) events.Add(new(DeviceEventKind.Charged, st.Name, st.Category, d.Percent));
+            }
             st.Charging = d.Charging;
 
-            if (d.Charging || d.Percent >= low + 5)
+            int low = policy.Level(d.Key);
+            if (low != st.LastLimit || d.Charging || d.Percent > low + (policy.Smart ? 10 : 4))
+                st.WarningStage = 0;
+            st.LastLimit = low;
+            if (low > 0 && !d.Charging && d.Percent <= low)
             {
-                st.LowWarned = false;
-                st.CriticalWarned = false;
-            }
-            else if (d.Percent <= low)
-            {
-                if (!st.LowWarned)
+                // A jump over several thresholds should produce only the most urgent warning.
+                int stage = d.Percent <= 5 ? 3 : d.Percent <= 10 ? 2 : 1;
+                if (stage > st.WarningStage && (st.WarningStage == 0 || (policy.Smart && policy.FollowUp)))
                 {
-                    st.LowWarned = true;
-                    if (d.Percent <= CriticalPercent) st.CriticalWarned = true;
-                    // Already low when Relay started (or first reading after start): stay quiet,
-                    // the taskbar shows it; warn when it crosses the limit while you use it.
-                    if (!first && st.Percent != -2) events.Add(new DeviceEvent(DeviceEventKind.LowBattery, st.Name, st.Category, d.Percent));
-                }
-                else if (!st.CriticalWarned && d.Percent <= CriticalPercent)
-                {
-                    st.CriticalWarned = true;
-                    events.Add(new DeviceEvent(DeviceEventKind.LowBattery, st.Name, st.Category, d.Percent));
+                    if (!first && st.Percent != -2)
+                        events.Add(new(DeviceEventKind.LowBattery, st.Name, st.Category, d.Percent));
+                    st.WarningStage = stage;
                 }
             }
             st.Percent = d.Percent;
@@ -136,6 +147,7 @@ public sealed class DeviceEventTracker
             string category = DeviceCategory.Guess(h.UsagePage, h.Usage, name);
             if (category is not ("Keyboard" or "Mouse" or "Headset" or "Gamepad")) continue;
             string key = $"{h.Vid:X4}:{h.Pid:X4}";
+            name = Names?.GetValueOrDefault("hid:" + key) ?? name;
             if (!wiredNow.TryGetValue(key, out var existing) || Rank(category) > Rank(existing.Category))
                 wiredNow[key] = (name, category);
         }
@@ -184,11 +196,12 @@ public sealed class DeviceEventTracker
         if (st.Reported && now - st.AwaySince >= DisconnectGrace)
         {
             st.Reported = false;
-            events.Add(new DeviceEvent(DeviceEventKind.Disconnected, st.Name, st.Category, -1));
+            if (!st.Hidden) events.Add(new DeviceEvent(DeviceEventKind.Disconnected, st.Name, st.Category, -1));
         }
     }
 
-    private static string Name(BatteryDeviceSnapshot d) => string.IsNullOrWhiteSpace(d.Name) ? "Wireless device" : d.Name;
+    private string Name(BatteryDeviceSnapshot d) => Names?.GetValueOrDefault("battery:" + d.Key)
+        ?? (string.IsNullOrWhiteSpace(d.Name) ? "Wireless device" : d.Name);
 
     private static int Rank(string category) => category switch { "Keyboard" => 4, "Mouse" => 3, "Headset" => 2, "Gamepad" => 1, _ => 0 };
 }

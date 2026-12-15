@@ -31,6 +31,7 @@ public sealed class BatteryDeviceSnapshot
     public string Detail { get; set; } = "";
     public string LevelText { get; set; } = "";
     public bool Charging { get; set; }
+    public bool Remembered { get; set; }
     public bool Asleep { get; set; }
     public bool Connected { get; set; } = true;
     public int Millivolts { get; set; }

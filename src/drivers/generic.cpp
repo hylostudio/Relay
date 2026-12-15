@@ -98,9 +98,29 @@ std::wstring HidContainer(const std::wstring& path) { return ContainerOf(path); 
 }  // namespace
 
 void PollGenericHid(PollContext& ctx) {
+    auto enabled = [](const wchar_t* name, DWORD fallback) {
+        DWORD size = sizeof(DWORD), value = fallback;
+        return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Relay", name, RRF_RT_REG_DWORD,
+            nullptr, &value, &size) == ERROR_SUCCESS ? value != 0 : fallback != 0;
+    };
+    SYSTEM_POWER_STATUS power{};
+    if (enabled(L"SystemBattery", 0) && GetSystemPowerStatus(&power) &&
+        !(power.BatteryFlag & 128) && power.BatteryLifePercent <= 100) {
+        DeviceStatus pc;
+        pc.key = L"windows:power";
+        pc.name = L"This PC";
+        pc.via = L"System battery";
+        pc.source = L"Windows power status";
+        pc.charging = (power.BatteryFlag & 8) != 0;
+        pc.percent = power.BatteryLifePercent;
+        ctx.out.push_back(pc);
+    }
+    if (!enabled(L"ReadGenericHid", 1)) return;
+    bool extended = enabled(L"ExtendedHid", 0);
     for (const auto& c : ctx.colls) {
         if (ctx.IsClaimed(c.vid, c.pid)) continue;
-        if (c.page() == 0x84 || c.page() == 0x85) continue;  // UPS / power supplies
+        bool powerDevice = c.page() == 0x84 || c.page() == 0x85;
+        if (powerDevice && !extended) continue;
         if (!c.caps.NumberFeatureValueCaps && !c.caps.NumberInputValueCaps) continue;
         // Same physical device already shown with Windows' Bluetooth level (its HID field can read 0).
         if (!ctx.btContainers.empty() && ctx.btContainers.count(ContainerOf(c.path))) continue;
@@ -119,7 +139,8 @@ void PollGenericHid(PollContext& ctx) {
             for (USHORT i = 0; i < n && pct < 0; i++) {
                 const auto& v = vc[i];
                 USAGE u = v.IsRange ? v.Range.UsageMin : v.NotRange.Usage;
-                if (!IsBatteryUsage(v.UsagePage, u)) continue;
+                bool relative = extended && v.UsagePage == 0x85 && u == 0x64;
+                if (!IsBatteryUsage(v.UsagePage, u) && !relative) continue;
                 std::vector<BYTE> buf(len, 0);
                 buf[0] = v.ReportID;
                 BOOL got = type == HidP_Feature ? HidD_GetFeature(h, buf.data(), len) : HidD_GetInputReport(h, buf.data(), len);
@@ -130,7 +151,10 @@ void PollGenericHid(PollContext& ctx) {
                 // Apple devices (Magic Trackpad / Mouse / Keyboard) report a plain percentage while
                 // declaring a 0-255 range; Linux handles them with HID_BATTERY_QUIRK_PERCENT.
                 bool percentQuirk = c.vid == 0x05AC && val <= 100;
-                if (percentQuirk) pct = (int)val;
+                if (relative || powerDevice) {
+                    if (val <= 100) pct = (int)val;
+                }
+                else if (percentQuirk) pct = (int)val;
                 else if (v.LogicalMax > v.LogicalMin) pct = Clamp100((int)(((LONG)val - v.LogicalMin) * 100 / (v.LogicalMax - v.LogicalMin)));
                 else if (val <= 100) pct = (int)val;
             }
@@ -143,7 +167,7 @@ void PollGenericHid(PollContext& ctx) {
         s.name = HidProduct(c);
         if (s.name.empty()) s.name = L"Wireless device";
         s.key = L"hid:" + Hex4(c.vid) + L":" + Hex4(c.pid);
-        s.via = L"HID";
+        s.via = powerDevice ? L"USB power device" : L"HID";
         s.source = L"HID battery usage";
         s.kind = KindFromCollections(ctx.colls, c.vid, c.pid);
         if (s.kind == DeviceKind::Other) s.kind = GuessKind(s.name);

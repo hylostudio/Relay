@@ -27,7 +27,46 @@ void Throws<T>(Action a, string what) where T : Exception
     catch (Exception ex) { Check(false, $"{what} (threw {ex.GetType().Name})"); }
 }
 
-var sky81 = new HidCollection(@"\\?\hid#vid_320f&pid_5123&mi_01&col03#test", 0x320F, 0x5123, 0x0105, 1,
+// Battery series and updater contracts, shared with the desktop app.
+{
+    var now = DateTimeOffset.FromUnixTimeSeconds(1900000000);
+    var history = new List<BatteryPoint>();
+    bool Add(int minutes, int level, bool charging = false) =>
+        BatterySeries.Add(history, new(now.AddMinutes(minutes), level, charging), now);
+    Check(Add(-60, 80) && !Add(-55, 80) && !Add(-61, 70), "duplicate and out-of-order samples");
+    Check(Add(-30, 75) && Add(0, 70) && BatterySeries.HoursLeft(history, now) == 7, "steady discharge runtime");
+    Check(BatterySeries.HoursLeft(history, now.AddHours(1)) == null, "stale trend expires");
+    Check(!Add(1, 50) && !Add(0, 120), "invalid samples rejected");
+    history.Clear();
+    Check(Add(-90, 90) && Add(-30, 75) && Add(0, 70) && BatterySeries.HoursLeft(history, now) == null, "ignore discharge before gap");
+    history.Clear();
+    Check(Add(-60, 70) && Add(-30, 70, true) && Add(0, 80) && BatterySeries.HoursLeft(history, now) == null, "charging interrupts trend");
+    history.Clear();
+    Check(Add(-30, 50) && Add(-29, 50, true) && Add(-28, 50, false), "capture charging state changes at equal percentage");
+}
+
+{
+    const string file = "Relay-Setup-1.3.1.exe";
+    const string url = "https://github.com/hylostudio/Relay/releases/download/v1.3.1/" + file;
+    ReleaseInfo ParseRelease(string address, string tag = "v1.3.1", bool preview = false) =>
+        ReleaseInfo.Parse(System.Text.Json.JsonSerializer.SerializeToElement(new
+        {
+            tag_name = tag, prerelease = preview, draft = false,
+            assets = new[] { new { name = file, browser_download_url = address } }
+        }));
+    var release = ParseRelease(url);
+    Check(release.Installer == file && release.AssetUrl(file) == url, "official installer link");
+    var hash = new string('a', 64);
+    Check(release.Checksum(hash + "  " + file + "\r\n") == hash, "read Windows checksum file");
+    Throws<InvalidDataException>(() => ParseRelease(url, preview:true), "exclude prerelease");
+    Throws<InvalidDataException>(() => ParseRelease(url, "v1.3.1-nightly.1"), "exclude nightly");
+    Throws<InvalidDataException>(() => ParseRelease(url.Replace("v1.3.1", "v1.3.0")).AssetUrl(file), "asset from another release");
+    Throws<InvalidDataException>(() => ParseRelease(url.Replace("github.com", "example.org")).AssetUrl(file), "unexpected download host");
+    Throws<InvalidDataException>(() => release.Checksum("broken  " + file), "reject malformed checksum");
+    Throws<InvalidOperationException>(() => release.Checksum(hash + "  another.exe"), "missing installer checksum");
+}
+
+var testKeyboard = new HidCollection(@"\\?\hid#vid_320f&pid_5000&mi_01&col03#test", 0x320F, 0x5000, 0x0105, 1,
     0xFF1C, 0x0092, 64, 64, 0, "RGB Keyboard", "Evision");
 
 // AULA F75 wired table framing and preservation (no hardware I/O).
@@ -88,11 +127,11 @@ var sky81 = new HidCollection(@"\\?\hid#vid_320f&pid_5123&mi_01&col03#test", 0x3
 // ---- simulated v2 keyboard ------------------------------------------------------------------------
 {
     var fake = new FakeV2Keyboard(slots: 126);
-    var kb = EVisionKeyboard.ForTest(sky81, fake, legacyAllowed: false);
+    var kb = EVisionKeyboard.ForTest(testKeyboard, fake, legacyAllowed: false);
     Check(kb.Dialect == EVisionDialect.V2 && kb.Confidence == ProtocolConfidence.Verified, "v2 dialect detected by read-only probe");
     Check(fake.WritesBeforeProbeEnded == 0, "probe performed no configuration writes");
     Check(kb.Capabilities.LedSlots == 126 && kb.Capabilities.ProfileCount == 3, "capabilities parsed");
-    Check(kb.Name == "SKY81 keyboard" && kb.Layout == KeyboardLayout.Ansi75, "SKY81 identified with its 75% layout");
+    Check(kb.Name == "eVision keyboard 320F:5000" && kb.Layout == KeyboardLayout.Ansi104, "eVision model and layout");
 
     var state = new LightingState { ModeValue = 0x05, Brightness = 3, Speed = 4, Color = new RgbColor(255, 32, 64), Direction = RgbDirection.LeftOrUp };
     kb.Apply(state);
@@ -126,14 +165,14 @@ var sky81 = new HidCollection(@"\\?\hid#vid_320f&pid_5123&mi_01&col03#test", 0x3
 // ---- silent keyboard (legacy / unknown firmware) ----------------------------------------------------
 {
     var silent = new SilentKeyboard();
-    var kb = EVisionKeyboard.ForTest(sky81, silent, legacyAllowed: false);
+    var kb = EVisionKeyboard.ForTest(testKeyboard, silent, legacyAllowed: false);
     Check(kb.Dialect == EVisionDialect.Legacy && kb.Confidence == ProtocolConfidence.Unverified, "no answer → legacy/unverified");
     Check(silent.Frames.All(f => f[3] == EVisionProtocol.CmdReadCapabilities), "probe only sent read requests");
     int before = silent.Frames.Count;
     Throws<InvalidOperationException>(() => kb.Apply(new LightingState()), "unverified keyboard refuses writes without opt-in");
     Check(silent.Frames.Count == before, "nothing was written");
 
-    var allowed = EVisionKeyboard.ForTest(sky81, silent, legacyAllowed: true);
+    var allowed = EVisionKeyboard.ForTest(testKeyboard, silent, legacyAllowed: true);
     silent.Frames.Clear();
     allowed.Apply(new LightingState { ModeValue = 6, Brightness = 4, Speed = 5, Color = new RgbColor(10, 20, 30) });
     var f = silent.Frames.Single();
@@ -293,7 +332,7 @@ var sky81 = new HidCollection(@"\\?\hid#vid_320f&pid_5123&mi_01&col03#test", 0x3
     Check(igh != null && igh.Category == "Headset" && igh.Model == "ISY IGH-5000", "IGH-5000 identified by ids + product string");
     Check(KnownDevices.Match(0x4C4A, 0x4155, "USB Audio Device") == null && KnownDevices.Match(0x4C4A, 0x4155, null) == null,
         "another Jieli product with the same ids is not called IGH-5000");
-    Check(KnownDevices.Match(0x320F, 0x5123, "IGH-5000") == null && KnownDevices.Match(0x4C4A, 0x4156, "IGH-5000") == null, "other ids never match");
+    Check(KnownDevices.Match(0x320F, 0x5000, "IGH-5000") == null && KnownDevices.Match(0x4C4A, 0x4156, "IGH-5000") == null, "other ids never match");
     Check(igh!.BatteryNote.StartsWith("Not reported"), "no battery level is claimed for the IGH-5000 receiver");
     Check(igh.BatteryHours == 33, "IGH-5000 battery life for the estimate: 33 h (2.4 GHz mode, manual)");
 
@@ -324,7 +363,7 @@ var sky81 = new HidCollection(@"\\?\hid#vid_320f&pid_5123&mi_01&col03#test", 0x3
     var tracker = new DeviceEventTracker(() => clock);
     BatterySnapshot Snap(bool connected, bool asleep, int pct, bool charging = false, bool present = true) => new()
     {
-        Devices = present ? new() { new BatteryDeviceSnapshot { Key = "mouse", Name = "VXE R1", Kind = "Mouse", Connected = connected, Asleep = asleep, Percent = pct, Charging = charging, Vid = 0x3554, Pid = 0xF58A } } : new(),
+        Devices = present ? new() { new BatteryDeviceSnapshot { Key = "mouse", LastBatteryUnix = new DateTimeOffset(clock).ToUnixTimeSeconds(), Name = "VXE R1", Kind = "Mouse", Connected = connected, Asleep = asleep, Percent = pct, Charging = charging, Vid = 0x3554, Pid = 0xF58A } } : new(),
     };
     Check(tracker.Update(Snap(true, false, 50), 15).Count == 0, "first snapshot is silent");
     var sleep = tracker.Update(Snap(false, true, -1), 15);
@@ -351,8 +390,40 @@ var sky81 = new HidCollection(@"\\?\hid#vid_320f&pid_5123&mi_01&col03#test", 0x3
     var back = tracker.Update(Snap(true, false, 15), 15);
     Check(back.Count == 1 && back[0].Kind == DeviceEventKind.Connected, "and connected when it comes back");
 
+    var smart = new DeviceEventTracker(() => clock);
+    var policy = new AlertPolicy(15, Overrides: new Dictionary<string, int> { ["battery:mouse"] = 30 });
+    int Warnings(int pct) => smart.Update(Snap(true, false, pct), policy).Count(e => e.Kind == DeviceEventKind.LowBattery);
+    Check(Warnings(50) == 0 && Warnings(29) == 1 && Warnings(29) == 0, "custom threshold fires once");
+    Check(Warnings(40) == 0 && Warnings(20) == 0 && Warnings(10) == 1 && Warnings(5) == 1, "hysteresis and follow-ups");
+    Check(Warnings(41) == 0 && Warnings(4) == 1 && Warnings(3) == 0, "rearmed after recovery, skipped intermediate stages");
+    smart.Update(Snap(true, false, 98, true), policy);
+    Check(smart.Update(Snap(true, false, 100, true), policy).Single().Kind == DeviceEventKind.Charged &&
+          smart.Update(Snap(true, false, 100), policy).Count == 0, "one full notification per charge");
+    var bad = Snap(true, false, 2);
+    bad.Devices[0].Source = "Estimated usage";
+    Check(smart.Update(bad, policy).Count == 0, "skip estimates");
+    bad.Devices[0].Source = "";
+    bad.Devices[0].LastBatteryUnix -= 600;
+    Check(smart.Update(bad, policy).Count == 0, "skip stale readings");
+    Check(smart.Update(Snap(true,false,4), policy with { Hidden = new HashSet<string> { "mouse" } }).Count == 0, "hidden devices stay quiet");
+    Check(smart.Update(Snap(true,false,4), new AlertPolicy(0)).Count == 0, "disabled threshold");
+    var custom = new DeviceEventTracker(() => clock)
+    {
+        Names = new Dictionary<string, string> { ["battery:mouse"] = "Desk mouse" }
+    };
+    var quiet = policy with { FollowUp = false };
+    custom.Update(Snap(true, false, 60), quiet);
+    Check(custom.Update(Snap(true, false, 25), quiet).Single().Name == "Desk mouse", "alerts respect device names");
+    Check(custom.Update(Snap(true, false, 5), quiet).Count == 0, "follow-up disabled");
+    var missing = Snap(false, false, -1);
+    missing.Devices[0].Remembered = true;
+    custom.Update(missing, policy);
+    clock = clock.AddSeconds(27);
+    Check(custom.Update(missing, policy).Single().Kind == DeviceEventKind.Disconnected, "remembered devices disconnect after grace");
+    var mutedPolicy = policy with { Hidden = new HashSet<string> { "mouse" } };
+    Check(custom.Update(Snap(true, false, 12, true), mutedPolicy).Count == 0, "hidden devices suppress reconnection and charge alerts");
     var wired = new DeviceEventTracker(() => clock);
-    var kb = new HidDeviceSnapshot { Name = "USB Keyboard", Vid = 0x320F, Pid = 0x5123, UsagePage = 1, Usage = 6 };
+    var kb = new HidDeviceSnapshot { Name = "USB Keyboard", Vid = 0x320F, Pid = 0x5000, UsagePage = 1, Usage = 6 };
     var bt = new HidDeviceSnapshot { Name = "BT Mouse", Vid = 0x1234, Pid = 1, UsagePage = 1, Usage = 2, Bluetooth = true };
     wired.Update(new BatterySnapshot { HidDevices = new() { kb, bt } }, 15);
     var unplug = wired.Update(new BatterySnapshot(), 15);

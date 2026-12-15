@@ -17,7 +17,7 @@ It only enumerates, reads string/report descriptors and listens for input report
 sends on its own. Serial numbers are reduced to a fingerprint unless --show-serial is given, and
 device paths are never printed.
 
-Integration with sky81_tool.py: `import igh5000_diag; igh5000_diag.register(subparsers)` adds the
+Integration with a host CLI: `import igh5000_diag; igh5000_diag.register(subparsers)` adds the
 commands above as `headset-list`, `headset-inspect`, `headset-capture`, `headset-battery`,
 `headset-export` and `headset-report` without touching the keyboard commands.
 """
@@ -311,7 +311,7 @@ def report_text(data: dict[str, Any]) -> str:
         cap = i.get("passive_capture")
         if cap:
             lines.append(f"  passive capture: {len(cap.get('frames', []))} frame(s)" + (f", error: {cap['error']}" if cap.get("error") else ""))
-    for cap in data.get("passive_input_capture", []):  # older sky81_tool.py format
+    for cap in data.get("passive_input_capture", []):  # legacy capture format
         lines.append(f"Passive capture: {len(cap.get('frames', []))} frame(s), error: {cap.get('error')}")
     if data.get("conclusion"):
         lines += ["", "Conclusion: " + data["conclusion"]]
@@ -393,7 +393,7 @@ def cmd_selftest(_a):
     assert not parse_descriptor(hexbytes(CAPTURED_MI03)[:10])["valid"]
     assert identify([{"product": "IGH-5000", "manufacturer": "Jieli Technology"}], VID, PID)["is_igh5000"]
     assert not identify([{"product": "USB Audio", "manufacturer": "Jieli Technology"}], VID, PID)["is_igh5000"]
-    assert not identify([{"product": "IGH-5000", "manufacturer": ""}], 0x320F, 0x5123)["is_igh5000"]
+    assert not identify([{"product": "IGH-5000", "manufacturer": ""}], 0x320F, 0x5000)["is_igh5000"]
     print("igh5000_diag selftest: all passed")
 
 
@@ -416,7 +416,7 @@ def _add_common(p):
 
 
 def register(subparsers, prefix: str = "headset-") -> None:
-    """Adds the commands to another tool's argparse sub-parsers (e.g. sky81_tool.py)."""
+    """Adds the commands to another tool's argparse sub-parsers."""
     for name, func, help_text in COMMANDS:
         p = subparsers.add_parser(prefix + name, help=help_text)
         _add_common(p)

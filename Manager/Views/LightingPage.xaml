@@ -90,7 +90,7 @@
 
             <ui:InfoBar x:Name="UnverifiedInfo" Severity="Warning" IsClosable="False" IsOpen="False" Margin="0,8,0,0"
                         Title="Detected, but not verified"
-                        Message="This keyboard did not answer Relay's read-only detection probe, so nothing has been written to it. This usually means the keyboard's own lighting app is running, the keyboard is in wireless mode, or its firmware uses the older write-only eVision commands. Close the MageGee app and press Rescan; if it still is not verified you can enable experimental control below." />
+                        Message="This keyboard did not answer Relay's read-only detection probe, so nothing has been written to it. This usually means the keyboard's own lighting app is running, the keyboard is in wireless mode, or its firmware uses the older write-only eVision commands. Close the keyboard utility and press Rescan; if it still is not verified you can enable experimental control below." />
             <ui:CardControl x:Name="ExperimentalCard" Icon="{ui:SymbolIcon Warning24}" Margin="0,4,0,0" Visibility="Collapsed">
                 <ui:CardControl.Header>
                     <StackPanel>

@@ -85,11 +85,11 @@ public sealed class KeyboardLayout
     }
 
     /// <summary>
-    /// 75% ANSI layout used by the MageGee SKY81 family (function row with Delete, navigation column
-    /// on the right, arrow cluster). The LED order is not documented by MageGee; use the calibration
+    /// 75% ANSI layout (function row with Delete, navigation column
+    /// on the right, arrow cluster). The LED order is not documented; use the calibration
     /// tool on the Lighting page when the default guess lights the wrong key.
     /// </summary>
-    public static KeyboardLayout Ansi75 { get; } = new("75% ANSI (SKY81)", new Builder()
+    public static KeyboardLayout Ansi75 { get; } = new("75% ANSI", new Builder()
         .Row(0).Key("Esc", "Esc").Gap(0.25).Key("F1", "F1").Key("F2", "F2").Key("F3", "F3").Key("F4", "F4").Gap(0.25)
             .Key("F5", "F5").Key("F6", "F6").Key("F7", "F7").Key("F8", "F8").Gap(0.25)
             .Key("F9", "F9").Key("F10", "F10").Key("F11", "F11").Key("F12", "F12").At(15.25).Key("Delete", "Del")

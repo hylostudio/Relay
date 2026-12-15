@@ -1,7 +1,10 @@
 # Credits and protocol references
 
+- [Krispy Taskbar Volume Mixer](https://github.com/krisgfx9/krispy-taskbar-volume-mixer) inspired the grouped app controls and tray workflow.
+- [Wireless Device Battery Monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor) inspired the battery styles, history view and smart alert behavior.
+- [SDL USB vendor IDs](https://github.com/libsdl-org/SDL/blob/main/src/joystick/usb_ids.h) helped identify controller brands for Windows battery reports.
 
-The protocols come from these projects' research:
+## Protocol references
 
 - [HeadsetControl](https://github.com/Sapd/HeadsetControl): SteelSeries, Corsair, HyperX, Logitech and Sony INZONE headsets
 - [inzone-buds-battery-tray](https://github.com/kinako19/inzone-buds-battery-tray) (kinako19) and [inzone-buds-battery-tray](https://github.com/takamachi66/inzone-buds-battery-tray) (takamachi66): Sony INZONE Buds
@@ -42,4 +45,3 @@ The protocols come from these projects' research:
 - [jabridge](https://github.com/Watchdog0x/jabridge): Jabra GNP protocol (Link 380 / 390 dongles)
 - Linux `hid-playstation`: DualShock 4 / DualSense report layout
 - [SDL's Flydigi HID driver](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_flydigi.c) and [HaloBattery issue #191](https://github.com/HeyOkay/HaloBattery/issues/191): Vader 5 Pro query framing and battery layout
-

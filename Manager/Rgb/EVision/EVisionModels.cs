@@ -19,7 +19,6 @@ public static class EVisionModels
     /// <summary>Known products. Unknown PIDs on the same vendor usage page are still offered as "eVision-compatible".</summary>
     public static IReadOnlyList<EVisionModel> Known { get; } = new List<EVisionModel>
     {
-        new(EVisionVid, 0x5123, "SKY81 keyboard", "MageGee", KeyboardLayout.Ansi75, false),
         new(EVisionVid, 0x5000, "eVision keyboard 320F:5000", "eVision", KeyboardLayout.Ansi104, true),
         new(EVisionVid, 0x502A, "eVision keyboard 320F:502A", "eVision", KeyboardLayout.Ansi104, true),
         new(EVisionVid, 0x505B, "eVision keyboard 320F:505B", "eVision", KeyboardLayout.Ansi104, true),

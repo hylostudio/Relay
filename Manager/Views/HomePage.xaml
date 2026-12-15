@@ -10,41 +10,39 @@
     </Page.Resources>
 
     <StackPanel MaxWidth="1100">
-        <!-- Hero, in the spirit of the Windows 11 Settings home page -->
-        <Border CornerRadius="8" Margin="0,8,0,0" Padding="28,24" ClipToBounds="True">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Offset="0" Color="{DynamicResource SystemAccentColorSecondary}" />
-                    <GradientStop Offset="1" Color="{DynamicResource SystemAccentColorTertiary}" />
-                </LinearGradientBrush>
-            </Border.Background>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="Relay" FontSize="30" FontWeight="SemiBold" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                    <TextBlock Text="Every peripheral. One control hub." FontSize="15" Opacity="0.9" Margin="0,2,0,14"
-                               Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                    <TextBlock x:Name="StatusLine" FontSize="13" Opacity="0.85" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        <DockPanel Margin="0,8,0,16">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <ui:Button Click="Refresh_Click" Icon="{ui:SymbolIcon ArrowSync24}" ToolTip="Refresh devices" Margin="0,0,8,0"/>
+                <ui:Button Content="Quick panel" Icon="{ui:SymbolIcon GridDots24}" Click="QuickPanel_Click" Appearance="Primary"/>
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="Home" Style="{StaticResource PageTitle}"/>
+                <TextBlock x:Name="StatusLine" Style="{StaticResource CardDescription}"/>
+            </StackPanel>
+        </DockPanel>
+        <UniformGrid Columns="3" Margin="-3,0,-3,0">
+            <ui:CardAction Margin="3" Click="Devices_Click" Icon="{ui:SymbolIcon Apps24}">
+                <StackPanel>
+                    <TextBlock x:Name="DeviceCount" FontSize="23" FontWeight="SemiBold"/>
+                    <TextBlock Text="Connected" Style="{StaticResource CardDescription}"/>
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Margin="24,0,0,0" HorizontalAlignment="Center">
-                        <TextBlock x:Name="DeviceCount" Text="0" FontSize="34" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                        <TextBlock Text="devices" FontSize="12" HorizontalAlignment="Center" Opacity="0.85" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                    </StackPanel>
-                    <StackPanel Margin="32,0,0,0">
-                        <TextBlock x:Name="BatteryCount" Text="0" FontSize="34" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                        <TextBlock Text="on battery" FontSize="12" HorizontalAlignment="Center" Opacity="0.85" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                    </StackPanel>
-                    <StackPanel Margin="32,0,0,0">
-                        <TextBlock x:Name="LightingCount" Text="0" FontSize="34" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                        <TextBlock Text="with lighting" FontSize="12" HorizontalAlignment="Center" Opacity="0.85" Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                    </StackPanel>
+            </ui:CardAction>
+            <ui:CardAction Margin="3" Click="Flyouts_Click" Icon="{ui:SymbolIcon BatteryWarning24}">
+                <StackPanel>
+                    <TextBlock x:Name="BatteryCount" FontSize="23" FontWeight="SemiBold"/>
+                    <TextBlock Text="Low battery" Style="{StaticResource CardDescription}"/>
                 </StackPanel>
-            </Grid>
-        </Border>
+            </ui:CardAction>
+            <ui:CardAction Margin="3" Click="OpenLighting_Click" Icon="{ui:SymbolIcon Lightbulb24}">
+                <StackPanel>
+                    <TextBlock x:Name="LightingCount" FontSize="23" FontWeight="SemiBold"/>
+                    <TextBlock Text="Lighting" Style="{StaticResource CardDescription}"/>
+                </StackPanel>
+            </ui:CardAction>
+        </UniformGrid>
+        <ui:CardAction x:Name="UpdateNotice" Visibility="Collapsed" Icon="{ui:SymbolIcon ArrowSync24}" Margin="0,8,0,0" Click="Update_Click">
+            <TextBlock x:Name="UpdateTitle" Style="{StaticResource CardTitle}"/>
+        </ui:CardAction>
 
         <ui:InfoBar x:Name="MonitorInfo" Margin="0,12,0,0" Severity="Warning" IsClosable="False" IsOpen="False"
                     Title="The background monitor is not running"
@@ -54,7 +52,13 @@
                     Message="Windows Explorer restarted several times in a few minutes, so Relay switched to tray icons to stay out of the way. Turn the widget back on from the Taskbar page." />
 
         <!-- Batteries -->
-        <TextBlock Text="Battery" Style="{StaticResource SectionHeader}" />
+        <DockPanel Margin="0,18,0,8">
+            <ui:Button Content="Manage devices" Click="Devices_Click" DockPanel.Dock="Right" Appearance="Transparent"/>
+            <StackPanel>
+                <TextBlock Text="Battery history" FontWeight="SemiBold" />
+                <TextBlock x:Name="Tracking" Style="{StaticResource CardDescription}"/>
+            </StackPanel>
+        </DockPanel>
         <ItemsControl x:Name="BatteryList">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -63,7 +67,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <ui:CardAction Width="256" Height="96" Margin="0,0,8,8" Padding="14,10" Tag="{Binding Id, Mode=OneWay}" Click="Device_Click"
+                    <ui:CardAction Width="254" Height="114" Margin="0,0,8,8" Padding="14,10" Tag="{Binding Id, Mode=OneWay}" Click="Device_Click" ToolTip="Battery history"
                                    IsChevronVisible="False">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -81,7 +85,7 @@
                                     <TextBlock Text="{Binding BatteryText, Mode=OneWay}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                                 </StackPanel>
                                 <ProgressBar Margin="0,6,0,0" Height="3" Minimum="0" Maximum="100" Value="{Binding ShownPercent, Mode=OneWay}" />
-                                <TextBlock Text="{Binding Status, Mode=OneWay}" Style="{StaticResource CardDescription}" Margin="0,3,0,0" />
+                                <TextBlock Text="{Binding StatusLine, Mode=OneWay}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource CardDescription}" Margin="0,3,0,0" />
                             </StackPanel>
                         </Grid>
                     </ui:CardAction>
@@ -90,6 +94,16 @@
         </ItemsControl>
         <TextBlock x:Name="NoBatteries" Style="{StaticResource CardDescription}" Visibility="Collapsed"
                    Text="No battery-powered devices yet. Connect a wireless mouse, headset or controller, or check Devices for everything Windows can see." />
+
+        <TextBlock Text="Audio" Style="{StaticResource SectionHeader}"/>
+        <Border Style="{StaticResource Surface}" Padding="12">
+            <WrapPanel>
+                <ui:Button Content="Volume mixer" Icon="{ui:SymbolIcon Speaker224}" Click="Mixer_Click" Margin="0,2,8,2"/>
+                <ui:Button Content="Toggle microphone mute" Icon="{ui:SymbolIcon Mic24}" Click="Mic_Click" Margin="0,2,8,2"/>
+                <ui:Button Content="Toggle output mute" Icon="{ui:SymbolIcon Headset24}" Click="Output_Click" Margin="0,2,8,2"/>
+                <ui:Button Icon="{ui:SymbolIcon Settings24}" ToolTip="Audio settings" Click="Panel_Click" Margin="0,2,0,2"/>
+            </WrapPanel>
+        </Border>
 
         <!-- Now playing and this PC -->
         <Grid Margin="0,4,0,0">
@@ -196,10 +210,10 @@
                     <TextBlock Text="Key combos, text, repeats" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </ui:CardAction>
-            <ui:CardAction Icon="{ui:SymbolIcon GridDots24}" Margin="0,0,8,8" Click="QuickPanel_Click">
+            <ui:CardAction Icon="{ui:SymbolIcon GridDots24}" Margin="0,0,8,8" Click="Panel_Click">
                 <StackPanel>
                     <TextBlock Text="Quick panel" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Everything in one flyout" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="Choose tiles and shortcuts" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </ui:CardAction>
             <ui:CardAction Icon="{ui:SymbolIcon Apps24}" Margin="0,0,8,8" Click="Devices_Click">

@@ -35,12 +35,15 @@ public partial class HomePage : Page
         RenderLighting();
         RenderMedia();
         RenderPc();
+        UpdateService.Changed += ShowUpdate;
+        ShowUpdate();
         _pc.Start();
         if (StorageMonitor.Instance.Age > TimeSpan.FromMinutes(2)) _ = StorageMonitor.Instance.CheckAsync(notify: false);
     }
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
+        UpdateService.Changed -= ShowUpdate;
         _pc.Stop();
         AppState.Current.DevicesUpdated -= OnDevicesUpdated;
         AppState.Current.SnapshotRead -= OnSnapshotRead;
@@ -125,11 +128,17 @@ public partial class HomePage : Page
     private void Render()
     {
         var state = AppState.Current;
-        var batteries = state.Devices.Where(d => d.IsBatteryMonitored && d.Connected).ToList();
+        var batteries = state.PanelBatteries().OrderBy(d => !d.Connected || d.Asleep)
+            .ThenBy(d => d.Charging).ThenBy(d => d.ShownPercent < 0 ? 101 : d.ShownPercent).ToList();
+        Tracking.Text = state.Settings.RecordHistory ? Loc.T("Select a device to see its readings") : Loc.T("Recording paused");
         BatteryList.ItemsSource = batteries;
         NoBatteries.Visibility = batteries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        DeviceCount.Text = state.Devices.Count(d => !d.IsCustom).ToString(CultureInfo.CurrentCulture);
-        BatteryCount.Text = batteries.Count.ToString(CultureInfo.CurrentCulture);
+        DeviceCount.Text = state.Devices.Count(d => !d.IsCustom && d.Connected && !d.Asleep).ToString(CultureInfo.CurrentCulture);
+        var settings = state.Settings;
+        var policy = new AlertPolicy(settings.LowBatteryPercent, settings.SmartAlerts, settings.WarnAgain, settings.AlertLevels);
+        BatteryCount.Text = batteries.Count(d => d.Connected && !d.Charging && !d.Asleep &&
+            d.Percent >= 0 && d.Percent <= policy.Level(d.HardwareKey) && policy.Level(d.HardwareKey) > 0 &&
+            !d.BatterySource.StartsWith("Estimated")).ToString(CultureInfo.CurrentCulture);
 
         SafeModeInfo.IsOpen = state.Snapshot?.TaskbarMode == "safe";
         RenderStatus();
@@ -162,12 +171,20 @@ public partial class HomePage : Page
 
     private void Device_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string id })
-        {
-            DevicesPage.PendingSelection = id;
-            AppState.Current.Navigate(typeof(DevicesPage));
-        }
+        if (sender is FrameworkElement { DataContext: Models.DeviceEntry device }) HistoryWindow.Open(device);
     }
+
+    private void ShowUpdate()
+    {
+        UpdateNotice.Visibility = UpdateService.Available != null ? Visibility.Visible : Visibility.Collapsed;
+        UpdateTitle.Text = $"Relay {UpdateService.Available} is available";
+    }
+
+    private void Update_Click(object sender, RoutedEventArgs e) => _ = UpdateService.Check(true);
+    private void Mixer_Click(object sender, RoutedEventArgs e) => ShellHost.Instance.ToggleMixer();
+    private void Mic_Click(object sender, RoutedEventArgs e) => ShellHost.ToggleMute(true);
+    private void Output_Click(object sender, RoutedEventArgs e) => ShellHost.ToggleMute(false);
+    private void Panel_Click(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(PanelPage));
 
     private void OpenLighting_Click(object sender, RoutedEventArgs e) => AppState.Current.Navigate(DeviceSettingsPage.PrepareLighting());
     private void Taskbar_Click(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(TaskbarPage));

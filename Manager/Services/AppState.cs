@@ -226,6 +226,11 @@ public sealed class AppState
             });
         }
 
+        discovered.RemoveAll(d => Settings.Forgotten.Contains(d.Id));
+        foreach (var d in discovered)
+            if (Settings.DeviceNames.TryGetValue(d.Id, out var alias))
+                d.Name = alias;
+
         // The monitor rewrites devices.json on every poll; rebuild the lists only when a device changed,
         // so open pages are not re-rendered (and do not flicker or lag) every few seconds.
         var sig = new System.Text.StringBuilder();
@@ -269,7 +274,15 @@ public sealed class AppState
     private void DetectEvents(BatterySnapshot snapshot)
     {
         _events.RadioOfflineIsDisconnect = Settings.WirelessOfflineFlyouts;
-        foreach (var e in _events.Update(snapshot, Settings.LowBatteryPercent))
+        var policy = new AlertPolicy(Settings.LowBatteryPercent, Settings.SmartAlerts, Settings.WarnAgain,
+            Settings.AlertLevels, TaskbarSettings.Hidden(), Math.Max(300, TaskbarSettings.PollSeconds + 30));
+        var active = new BatterySnapshot
+        {
+            Devices = snapshot.Devices.Where(d => !Settings.Forgotten.Contains("battery:" + d.Key)).ToList(),
+            HidDevices = snapshot.HidDevices.Where(h => !Settings.Forgotten.Contains($"hid:{h.Vid:X4}:{h.Pid:X4}")).ToList()
+        };
+        _events.Names = Settings.DeviceNames;
+        foreach (var e in _events.Update(active, policy))
             DeviceEventRaised?.Invoke(this, e);
         // A device that just left only counts as disconnected after a grace period: look again then,
         // even if the monitor writes nothing new in the meantime.
@@ -286,6 +299,34 @@ public sealed class AppState
             }
             if (!_eventRecheck.IsEnabled) _eventRecheck.Start();
         }
+    }
+
+    public void Forget(DeviceEntry device)
+    {
+        BatteryHistory.Clear(device.Id);
+        Settings.Forgotten.Add(device.Id);
+        if (device.Vid > 0 && device.Pid > 0)
+        {
+            var hidId = $"hid:{device.Vid:X4}:{device.Pid:X4}";
+            Settings.Forgotten.Add(hidId);
+            Settings.DeviceNames.Remove(hidId);
+            _events.Forget(hidId);
+        }
+        Settings.AlertLevels.Remove(device.Id);
+        Settings.DeviceNames.Remove(device.Id);
+        _events.Forget(device.Id);
+        Save();
+        TaskbarSettings.WriteProfile(Settings, device.IsBatteryMonitored ? device.HardwareKey : null);
+        Reload();
+    }
+
+    public IEnumerable<DeviceEntry> PanelBatteries()
+    {
+        var hidden = TaskbarSettings.Hidden();
+        bool showOffline = TaskbarSettings.ShowDisconnected;
+        bool hideSleeping = TaskbarSettings.HideLastKnown;
+        return Devices.Where(d => d.IsBatteryMonitored && !hidden.Contains(d.HardwareKey) &&
+            (d.Connected || showOffline) && !(hideSleeping && (d.Asleep || d.Percent < 0 && d.LastKnownPercent >= 0)));
     }
 
     public static string GuessCategory(int usagePage, int usage, string name) => DeviceCategory.Guess(usagePage, usage, name);

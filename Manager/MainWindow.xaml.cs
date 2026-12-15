@@ -33,6 +33,12 @@ public partial class MainWindow : FluentWindow
         string? problem = MonitorBridge.EnsureMonitorStarted();
         if (problem != null) AppState.Current.Notify("Background monitor", problem, isError: true);
         App.ShowPendingNotice();
+        if (!AppState.Current.Settings.SetupComplete)
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (IsVisible && !AppState.Current.Settings.SetupComplete)
+                    new WelcomeWindow { Owner = this }.ShowDialog();
+            });
     }
 
     /// <summary>Shows (and focuses) the window, optionally on another page.</summary>

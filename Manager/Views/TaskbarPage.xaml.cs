@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using Microsoft.Win32;
 using Relay.Manager.Services;
 using Wpf.Ui.Controls;
 using TextBlock = System.Windows.Controls.TextBlock;
@@ -11,7 +10,7 @@ namespace Relay.Manager.Views;
 
 public partial class TaskbarPage : Page
 {
-    private bool _loading;
+    private bool _loading = true;
 
     public TaskbarPage()
     {
@@ -21,6 +20,12 @@ public partial class TaskbarPage : Page
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
         _loading = true;
+        BatteryStyle.SelectedIndex = Math.Clamp(TaskbarSettings.Get("BatteryStyle", 0), 0, 5);
+        foreach (var check in Options.Children.OfType<CheckBox>())
+        {
+            string key = (string)check.Tag;
+            check.IsChecked = TaskbarSettings.Flag(key, key is "ShowPercent" or "CompactRings" or "DimSleeping" or "HideEmpty" or "ReadGenericHid");
+        }
         WidgetSwitch.IsChecked = TaskbarSettings.ShowOnTaskbar;
         PlateSwitch.IsChecked = TaskbarSettings.BackgroundPlate;
         HideSwitch.IsChecked = TaskbarSettings.HideLastKnown;
@@ -40,6 +45,23 @@ public partial class TaskbarPage : Page
         SafeInfo.IsOpen = AppState.Current.Snapshot?.TaskbarMode == "safe";
         UpdatePreview();
         BuildDeviceToggles();
+    }
+
+    private void StyleChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || !IsLoaded) return;
+        TaskbarSettings.Set("BatteryStyle", BatteryStyle.SelectedIndex);
+        TaskbarSettings.Commit();
+        UpdatePreview();
+    }
+
+    private void OptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading || sender is not CheckBox { Tag: string key } option) return;
+        TaskbarSettings.Set(key, option.IsChecked == true ? 1 : 0);
+        TaskbarSettings.Commit();
+        if (key is "ReadGenericHid" or "ExtendedHid" or "SystemBattery") MonitorBridge.RequestRefresh();
+        UpdatePreview();
     }
 
     private void UpdateMediaTexts()
@@ -82,6 +104,16 @@ public partial class TaskbarPage : Page
 
     private void UpdatePreview()
     {
+        string suffix = TaskbarSettings.Flag("ShowPercent", true) ? "%" : "";
+        string Sample(int level) => BatteryStyle.SelectedIndex switch
+        {
+            1 or 5 => level < 50 ? "▰▱▱" : "▰▰▰",
+            2 => level < 50 ? "◔" : "◕",
+            3 => level + suffix + "  ▰▰▱",
+            _ => level + suffix
+        };
+        SampleHeadset.Text = Sample(30);
+        SampleMouse.Text = Sample(93);
         PreviewPlate.Background = PlateSwitch.IsChecked == true
             ? (Brush)FindResource("CardBackgroundFillColorDefaultBrush")
             : Brushes.Transparent;
@@ -108,23 +140,10 @@ public partial class TaskbarPage : Page
         UpdatePreview();
     }
 
-    // Per-device visibility shares the monitor's HiddenDevices list (REG_MULTI_SZ of device keys).
-    private static HashSet<string> LoadHidden()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Relay", false);
-        return key?.GetValue("HiddenDevices") is string[] list ? new HashSet<string>(list) : new HashSet<string>();
-    }
-
-    private static void SaveHidden(HashSet<string> hidden)
-    {
-        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Relay", true);
-        key?.SetValue("HiddenDevices", hidden.ToArray(), RegistryValueKind.MultiString);
-    }
-
     private void BuildDeviceToggles()
     {
         DeviceToggles.Children.Clear();
-        var hidden = LoadHidden();
+        var hidden = TaskbarSettings.Hidden();
         var devices = AppState.Current.Devices.Where(d => d.IsBatteryMonitored).ToList();
         NoDevices.Visibility = devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var d in devices)
@@ -153,10 +172,7 @@ public partial class TaskbarPage : Page
     private void DeviceToggle_Changed(object sender, RoutedEventArgs e)
     {
         if (sender is not ToggleSwitch { Tag: string key } t) return;
-        var hidden = LoadHidden();
-        if (t.IsChecked == true) hidden.Remove(key); else hidden.Add(key);
-        SaveHidden(hidden);
-        TaskbarSettings.Commit();
+        TaskbarSettings.SetVisible(key, t.IsChecked == true);
     }
 
     private async void RestartMonitor_Click(object sender, RoutedEventArgs e)

@@ -40,7 +40,6 @@ public sealed class DeviceEntry
     /// <summary>What the native drivers found out about this device (diagnostics).</summary>
     public List<string> DriverNotes { get; set; } = new();
 
-    public bool IsMageGeeSky81 => Vid == 0x320F && Pid == 0x5123;
     public bool HasLighting => HasEVisionLightingCollection || (Vid == 0x258A && Pid == 0x010C && ProductString.Contains("F75", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Fluent System Icons name for the device type (used with ui:SymbolIcon).</summary>
@@ -97,12 +96,31 @@ public sealed class ManagerSettings
 
     // Behaviour
     public bool AutoUpdate { get; set; } = true;
+    public string OutputId { get; set; } = "";
+    public string MicrophoneId { get; set; } = "";
+    public bool InstallUpdates { get; set; }
+    public int UpdateIntervalHours { get; set; } = 6;
+    public DateTimeOffset? LastUpdateCheck { get; set; }
+    public bool SetupComplete { get; set; }
+    public bool RecordHistory { get; set; } = true;
+    public bool SmartAlerts { get; set; } = true;
+    public bool WarnAgain { get; set; } = true;
+    public bool NotifyFull { get; set; } = true;
+    public bool NotifyCharging { get; set; } = true;
+    public bool ShowCardHistory { get; set; } = true;
+    public bool ShowRuntime { get; set; } = true;
+    public Dictionary<string, int> AlertLevels { get; set; } = new();
+    public Dictionary<string, string> DeviceNames { get; set; } = new();
+    public HashSet<string> Forgotten { get; set; } = new();
+    public HashSet<string> HiddenPanelItems { get; set; } = new();
+    public int PanelColumns { get; set; } = 3;
+    public Dictionary<string, string> Shortcuts { get; set; } = new();
     public int RefreshSeconds { get; set; } = 30;
     public bool StartWithWindows { get; set; }
     public bool RunInBackground { get; set; } = true;      // keep the manager in the tray (quick panel, flyouts, music card)
     public bool BackgroundDefaultApplied { get; set; }     // the background sign-in entry was offered once
     public bool CloseToTray { get; set; } = true;
-    public int LowBatteryPercent { get; set; } = 15;
+    public int LowBatteryPercent { get; set; } = 20;
     public int MonitorPollSeconds { get; set; } = 60;      // native monitor; it re-checks sleeping devices every 20 s
 
     // Music card on the taskbar

@@ -4,6 +4,8 @@
 #include <shellapi.h>
 #include <uiautomation.h>
 #include <algorithm>
+#include <cmath>
+#include <map>
 #include <windowsx.h>
 
 // Why this is an overlay and not a child of the taskbar
@@ -34,7 +36,8 @@ std::vector<int> g_itemEnds;
 int g_drag = -1, g_dragX = 0;
 bool g_orderLoaded = false;
 void LoadOrder() {
-    if (g_orderLoaded) return; g_orderLoaded = true;
+    if (g_orderLoaded) return;
+    g_orderLoaded = true;
     DWORD size = 0;
     if (RegGetValueW(HKEY_CURRENT_USER,L"Software\\Relay",L"WidgetOrder",RRF_RT_REG_MULTI_SZ,nullptr,nullptr,&size) != ERROR_SUCCESS || !size) return;
     std::vector<wchar_t> buf(size / sizeof(wchar_t) + 2, 0);
@@ -59,7 +62,22 @@ constexpr UINT_PTR kResyncTimer = 7;
 
 const wchar_t* kClass = L"RelayWidget";
 
+struct DisplayStyle {
+    DWORD mode;
+    bool percent, brands, connection, compact, animate, mirror, hideEmpty;
+} style{};
+struct Mirror {
+    HWND window{};
+    SIZE size{};
+    int dpi{};
+    unsigned generation{};
+};
+std::map<HWND, Mirror> mirrors;
+unsigned paintGeneration;
+int renderDpi;
+
 int Dpi() {
+    if (renderDpi) return renderDpi;
     UINT d = g_taskbar ? GetDpiForWindow(g_taskbar) : 0;
     return d ? (int)d : 96;
 }
@@ -274,7 +292,64 @@ struct Canvas {
 
 struct Piece { Mask m; Rgb color; int alpha; int gapAfter; };
 
-std::vector<Piece> Layout(int& width) {
+Rgb Brand(unsigned short vid, Rgb fallback) {
+    if (!style.brands) return fallback;
+    switch (vid) {
+        case 0x1532: return g_light ? Rgb{0,118,20} : Rgb{68,214,44};
+        case 0x046D: return g_light ? Rgb{0,98,164} : Rgb{40,193,248};
+        case 0x1038: return g_light ? Rgb{166,67,0} : Rgb{255,142,72};
+        case 0x1B1C: return g_light ? Rgb{130,99,0} : Rgb{255,211,45};
+        case 0x3554: return g_light ? Rgb{0,111,113} : Rgb{99,221,210};
+        case 0x054C: return g_light ? Rgb{20,74,176} : Rgb{133,179,255};
+        default: return fallback;
+    }
+}
+
+Mask Gauge(int percent, bool ring) {
+    int w = Px(ring ? 26 : 23), h = Px(ring ? 26 : 12);
+    Mask m{w, h, std::vector<BYTE>(w * h)};
+    int stroke = std::max(1, Px(1));
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            auto& alpha = m.a[y * w + x];
+            if (ring) {
+                double dx = x + .5 - w / 2., dy = y + .5 - h / 2.;
+                double angle = std::atan2(dx, -dy) / 6.28318530718;
+                if (angle < 0) angle += 1;
+                double coverage = std::clamp(Px(1) + .5 - std::abs(std::hypot(dx, dy) - (w / 2. - Px(2))), 0., 1.);
+                alpha = BYTE(coverage * (angle * 100 < percent ? 255 : 70));
+            } else {
+                int end = w - Px(3);
+                if (x >= end) alpha = x > end && y >= h / 3 && y < h * 2 / 3 ? 180 : 0;
+                else if (x < stroke || x >= end - stroke || y < stroke || y >= h - stroke) alpha = 180;
+                else if (y >= 2 * stroke && y < h - 2 * stroke && x >= 2 * stroke &&
+                         x < 2 * stroke + (end - 4 * stroke) * percent / 100) alpha = 255;
+            }
+        }
+    }
+    return m;
+}
+
+void CenterMask(Mask& target, const Mask& source, int top) {
+    int left = (target.w - source.w) / 2;
+    for (int y = 0; y < source.h; ++y)
+        for (int x = 0; x < source.w; ++x)
+            if (left + x >= 0 && left + x < target.w && top + y >= 0 && top + y < target.h) {
+                BYTE& a = target.a[(top + y) * target.w + left + x];
+                a = std::max(a, source.a[y * source.w + x]);
+            }
+}
+
+Mask CompactIcon(const Mask& icon, const Mask& level) {
+    int w = std::max(icon.w, level.w);
+    int h = icon.h + level.h + Px(3);
+    Mask stack{w, h, std::vector<BYTE>(w * h)};
+    CenterMask(stack, icon, 0);
+    CenterMask(stack, level, h - level.h);
+    return stack;
+}
+
+std::vector<Piece> Layout(int& width, int barWidth) {
     Rgb fg = g_light ? Rgb{ 0, 0, 0 } : Rgb{ 255, 255, 255 };
     Rgb red = g_light ? Rgb{ 196, 30, 40 } : Rgb{ 255, 90, 90 };
     Rgb charge = g_light ? Rgb{ 0, 112, 67 } : Rgb{ 116, 224, 169 };
@@ -283,17 +358,47 @@ std::vector<Piece> Layout(int& width) {
     HFONT text = MakeFont(Px(12), FW_NORMAL, L"Segoe UI", L"Segoe UI");
 
     std::vector<Piece> out;
+    bool compact = style.compact && int(g_items.size()) * Px(78) > barWidth / 3;
+    DWORD mode = compact ? 2 : style.mode;
     g_itemEnds.clear(); int itemX = Px(8);
     if (g_items.empty()) out.push_back({ RenderMask(std::wstring(1, kBatteryUnknown), icons), fg, 110, 0 });
     for (size_t i = 0; i < g_items.size(); i++) {
         const auto& it = g_items[i];
         size_t first = out.size();
         int a = it.dim ? 120 : 255;
-        Rgb tc = it.charging ? charge : it.low ? red : fg;
-        out.push_back({ RenderMask(std::wstring(1, Glyph(it.kind, it.bluetooth)), icons), it.charging ? charge : fg, a, Px(4) });
+        Rgb accent = it.charging ? charge : it.low ? red : Brand(it.vid, fg);
+        wchar_t glyph = it.offline ? 0xE711 : Glyph(it.kind, it.bluetooth);
         std::wstring t = !it.text.empty() ? it.text : it.percent >= 0 ? std::to_wstring(it.percent) + L"%" : L"?";
-        out.push_back({ RenderMask(t, text), tc, a, it.charging ? Px(2) : 0 });
-        if (it.charging) out.push_back({ RenderMask(std::wstring(1, kBolt), bolt), charge, a, 0 });
+        if (!style.percent && !t.empty() && t.back() == L'%') t.pop_back();
+        auto icon = RenderMask(std::wstring(1, glyph), mode == 2 ? bolt : icons);
+        if (mode == 2 && it.percent >= 0) {
+            auto ring = Gauge(it.percent, true);
+            CenterMask(ring, icon, (ring.h - icon.h) / 2);
+            out.push_back({ std::move(ring), accent, a, Px(3) });
+        } else if (mode == 4 || mode == 5) {
+            Mask level;
+            if (mode == 5 && it.percent >= 0 && it.text.empty()) {
+                int w = Px(24), h = Px(3);
+                level = Mask{ w, h, std::vector<BYTE>(w * h, 65) };
+                for (int y = 0; y < h; ++y)
+                    for (int x = 0; x < w * it.percent / 100; ++x) level.a[y*w+x] = 255;
+            } else level = RenderMask(t, text);
+            out.push_back({ CompactIcon(icon, level), accent, a, Px(3) });
+        } else {
+            out.push_back({ std::move(icon), accent, a, Px(4) });
+            if (mode != 1 || it.percent < 0 || !it.text.empty())
+                out.push_back({ RenderMask(t, text), accent, a, Px(2) });
+            if ((mode == 1 || mode == 3) && it.percent >= 0)
+                out.push_back({ Gauge(it.percent, false), accent, a, Px(4) });
+        }
+        if (style.connection && !compact && !it.offline) {
+            wchar_t connection = it.bluetooth ? 0xE702 : it.via.find(L"USB") != std::wstring::npos ? 0xE88E : 0xE701;
+            out.push_back({ RenderMask(std::wstring(1, connection), bolt), fg, a, Px(4) });
+        }
+        if (it.charging) {
+            int opacity = style.animate && (GetTickCount64() / 1000) % 2 ? a / 2 : a;
+            out.push_back({ RenderMask(std::wstring(1, kBolt), bolt), charge, opacity, 0 });
+        }
         out.back().gapAfter = i + 1 < g_items.size() ? Px(14) : 0;
         for (size_t j=first;j<out.size();++j) itemX += out[j].m.w + out[j].gapAfter;
         g_itemEnds.push_back(itemX);
@@ -313,12 +418,10 @@ int TaskbarHeight() {
     return bar.bottom - bar.top;
 }
 
-void Paint() {
-    if (!g_wnd || !g_taskbar) return;
-    int H = TaskbarHeight();
+SIZE RenderStrip(HWND target, int H, int barWidth) {
     int W = 0;
-    auto pieces = Layout(W);
-    if (W <= 0 || H <= 0) return;
+    auto pieces = Layout(W, barWidth);
+    if (W <= 0 || H <= 0 || H > barWidth) return {};
     Canvas cv(W, H);
 
     // Nearly transparent background so the whole strip receives mouse input,
@@ -350,17 +453,25 @@ void Paint() {
     if (bmp && bits) {
         memcpy(bits, cv.px.data(), (size_t)W * H * 4);
         HGDIOBJ ob = SelectObject(mem, bmp);
-        g_size = { W, H };
         SIZE sz{ W, H };
         POINT src{ 0, 0 };
         BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-        UpdateLayeredWindow(g_wnd, screen, nullptr, &sz, mem, &src, 0, &bf, ULW_ALPHA);
+        UpdateLayeredWindow(target, screen, nullptr, &sz, mem, &src, 0, &bf, ULW_ALPHA);
         SelectObject(mem, ob);
         DeleteObject(bmp);
     }
     DeleteDC(mem);
     ReleaseDC(nullptr, screen);
-    g_lastRect = {};  // force a re-position with the new size
+    return { W, H };
+}
+
+void Paint() {
+    if (!g_wnd || !g_taskbar) return;
+    RECT bar{};
+    GetWindowRect(g_taskbar, &bar);
+    g_size = RenderStrip(g_wnd, bar.bottom - bar.top, bar.right - bar.left);
+    ++paintGeneration;
+    g_lastRect = {};
 }
 
 // ---- placement --------------------------------------------------------------------------------
@@ -422,10 +533,61 @@ bool TaskbarAboveUs() {
     return false;
 }
 
+void SyncMirrors() {
+    std::vector<HWND> bars;
+    if (style.mirror) {
+        HWND bar = nullptr;
+        while ((bar = FindWindowExW(nullptr, bar, L"Shell_SecondaryTrayWnd", nullptr)))
+            bars.push_back(bar);
+    }
+    for (auto it = mirrors.begin(); it != mirrors.end();) {
+        if (std::find(bars.begin(), bars.end(), it->first) != bars.end()) { ++it; continue; }
+        DestroyWindow(it->second.window);
+        it = mirrors.erase(it);
+    }
+    for (auto bar : bars) {
+        auto& copy = mirrors[bar];
+        RECT bounds{}, visible{};
+        GetWindowRect(bar, &bounds);
+        HMONITOR mon = MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{ sizeof(mi) };
+        GetMonitorInfoW(mon, &mi);
+        IntersectRect(&visible, &bounds, &mi.rcMonitor);
+        int height = bounds.bottom - bounds.top, width = bounds.right - bounds.left;
+        if (!IsWindowVisible(bar) || height >= width || height <= 0 ||
+            (visible.bottom - visible.top) * 2 < height || FullscreenOnMonitor(mon) ||
+            TaskSwitcherActive() || (style.hideEmpty && g_items.empty())) {
+            if (copy.window) ShowWindow(copy.window, SW_HIDE);
+            continue;
+        }
+        if (!copy.window) {
+            copy.window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+                kClass, L"Relay", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+            if (!copy.window) continue;
+        }
+        int dpi = int(GetDpiForWindow(bar));
+        if (copy.dpi != dpi || copy.size.cy != height || copy.generation != paintGeneration) {
+            // Hit testing for drag-to-reorder belongs to the primary strip.
+            auto ends = std::move(g_itemEnds);
+            renderDpi = dpi;
+            copy.size = RenderStrip(copy.window, height, width);
+            renderDpi = 0;
+            g_itemEnds = std::move(ends);
+            copy.dpi = dpi;
+            copy.generation = paintGeneration;
+        }
+        int inset = MulDiv(100 + int(widget::Setting(L"TaskbarOffset", 0)), dpi, 96);
+        int x = bounds.right - inset - copy.size.cx;
+        SetWindowPos(copy.window, HWND_TOPMOST, std::max(int(bounds.left), x), bounds.top,
+            copy.size.cx, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+}
+
 void Sync(bool forceRaise) {
     if (!widget::Alive()) return;
     if (Dpi() != g_lastDpi) { g_lastDpi = Dpi(); Paint(); }
     if (g_size.cy != TaskbarHeight()) Paint();
+    SyncMirrors();
 
     RECT bar{};
     GetWindowRect(g_taskbar, &bar);
@@ -436,7 +598,7 @@ void Sync(bool forceRaise) {
     IntersectRect(&onScreen, &bar, &mi.rcMonitor);
     int barH = bar.bottom - bar.top;
     // Auto-hidden taskbar slides off screen; a fullscreen app hides it under itself.
-    bool show = IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
+    bool show = !(style.hideEmpty && g_items.empty()) && IsWindowVisible(g_taskbar) && barH > 0 && (onScreen.bottom - onScreen.top) * 2 >= barH &&
                 !FullscreenOnMonitor(mon) && !TaskSwitcherActive();
     if (!show) {
         if (IsWindowVisible(g_wnd)) ShowWindow(g_wnd, SW_HIDE);
@@ -511,6 +673,11 @@ void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, L
 }
 
 LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    if (h != g_wnd) {
+        if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+        if (msg == WM_LBUTTONUP || msg == WM_RBUTTONUP) PostMessageW(g_notify, g_clickMsg, msg == WM_RBUTTONUP, 0);
+        return DefWindowProcW(h, msg, wp, lp);
+    }
     switch (msg) {
         case WM_WIDGET_SYNC:
             g_syncPosted = false;
@@ -564,6 +731,19 @@ LRESULT CALLBACK WidgetProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }  // namespace
 
 namespace widget {
+
+DWORD Setting(const wchar_t* name, DWORD fallback) {
+    DWORD value{}, size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Relay", name, RRF_RT_REG_DWORD,
+                        nullptr, &value, &size) == ERROR_SUCCESS ? value : fallback;
+}
+
+void ReloadStyle() {
+    style = { Setting(L"BatteryStyle", 0), Setting(L"ShowPercent", 1) != 0,
+        Setting(L"BrandColors", 0) != 0, Setting(L"ConnectionIcons", 0) != 0,
+        Setting(L"CompactRings", 1) != 0, Setting(L"AnimateCharge", 0) != 0,
+        Setting(L"AllMonitors", 0) != 0, Setting(L"HideEmpty", 1) != 0 };
+}
 
 bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
     Destroy();
@@ -635,6 +815,8 @@ bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme) {
 }
 
 void Destroy() {
+    for (const auto& pair : mirrors) DestroyWindow(pair.second.window);
+    mirrors.clear();
     if (g_hookForeground) { UnhookWinEvent(g_hookForeground); g_hookForeground = nullptr; }
     if (g_hookLocation) { UnhookWinEvent(g_hookLocation); g_hookLocation = nullptr; }
     if (g_hookSwitch) { UnhookWinEvent(g_hookSwitch); g_hookSwitch = nullptr; }
@@ -692,6 +874,8 @@ void SetBackground(bool on) {
 
 bool Reposition() {
     if (!Alive()) return false;
+    if (style.animate && std::any_of(g_items.begin(), g_items.end(), [](const auto& item) { return item.charging; }))
+        Paint();
     Sync(false);
     return true;
 }

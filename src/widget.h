@@ -17,10 +17,15 @@ struct WidgetItem {
     bool charging = false;
     bool dim      = false;  // asleep / stale value
     bool low      = false;
+    bool offline = false;
+    unsigned short vid = 0;
+    std::wstring via;
     bool bluetooth = false;  // picks the Bluetooth icon when the device type is unknown
 };
 
 namespace widget {
+DWORD Setting(const wchar_t* name, DWORD fallback);
+void ReloadStyle();
 // Creates the widget on the primary taskbar. Clicks are reported by posting `clickMsg` to `notifyWnd`.
 bool Create(HINSTANCE inst, HWND notifyWnd, UINT clickMsg, bool lightTheme);
 void Destroy();

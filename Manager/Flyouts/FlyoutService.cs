@@ -58,10 +58,10 @@ public sealed class FlyoutService : IDisposable
             case DeviceEventKind.Disconnected when s.DeviceFlyouts:
                 Show(SymbolRegular.PlugDisconnected24, name, Loc.T("Disconnected"), null, null, durationMs: 3000);
                 break;
-            case DeviceEventKind.ChargingStarted when s.DeviceFlyouts:
+            case DeviceEventKind.ChargingStarted when s.NotifyCharging:
                 Show(SymbolRegular.BatteryCharge24, name, pct >= 0 ? Loc.F("Charging · {0}%", pct) : Loc.T("Charging"), null, meter);
                 break;
-            case DeviceEventKind.Charged when s.DeviceFlyouts:
+            case DeviceEventKind.Charged when s.NotifyFull:
                 Show(SymbolRegular.BatteryCheckmark24, name, Loc.T("Fully charged"), "100%", 1.0);
                 break;
             case DeviceEventKind.LowBattery when s.LowBatteryFlyouts:

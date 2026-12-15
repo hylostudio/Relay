@@ -4,8 +4,15 @@ using System.Text;
 
 namespace Relay.Manager.Services.Audio;
 
+public interface IVolumeChannel
+{
+    string Name { get; }
+    float Volume { get; set; }
+    bool Muted { get; set; }
+}
+
 /// <summary>One app in the mixer (all of its audio sessions together).</summary>
-public sealed class AppVolume
+public sealed class AppVolume : IVolumeChannel
 {
     internal readonly List<ISimpleAudioVolume> Volumes = new();
     internal readonly List<IAudioMeterInformation> Meters = new();
@@ -48,7 +55,7 @@ public sealed class AppVolume
 }
 
 /// <summary>The default playback device: its name, master volume and mute.</summary>
-public sealed class OutputDevice
+public sealed class OutputDevice : IVolumeChannel
 {
     internal IAudioEndpointVolume? Endpoint;
     internal IAudioMeterInformation? Meter;
@@ -70,7 +77,6 @@ public sealed class OutputDevice
     public float Peak { get { try { Meter!.GetPeakValue(out float p); return p; } catch (Exception) { return 0; } } }
 }
 
-/// <summary>Reads the audio sessions of the default playback device (Windows Core Audio).</summary>
 /// <summary>One Windows audio endpoint (speakers, headphones, a microphone), with what Windows reports about it.</summary>
 public sealed record AudioEndpointInfo(
     string Name, string Adapter, string Description, bool IsCapture, string State, bool IsDefault,
@@ -177,26 +183,81 @@ public static class CoreAudio
         [PreserveSig] int OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string? id, PROPERTYKEY key);
     }
 
-    public static (OutputDevice? Device, List<AppVolume> Apps) Read(bool withApps = true)
+    public static List<(string Id, string Name)> Choices(bool microphone)
     {
-        var apps = new List<AppVolume>();
+        var devices = new List<(string Id, string Name)>();
         var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
-        if (enumerator.GetDefaultAudioEndpoint(EDataFlow.Render, ERole.Multimedia, out IMMDevice device) != 0 || device == null)
-            return (null, apps);
+        var flow = microphone ? EDataFlow.Capture : EDataFlow.Render;
+        if (enumerator.EnumAudioEndpoints(flow, 1, out var ptr) != 0 || ptr == IntPtr.Zero) return devices;
+        var collection = (IMMDeviceCollection)Marshal.GetObjectForIUnknown(ptr);
+        Marshal.Release(ptr);
+        collection.GetCount(out int count);
+        for (int i = 0; i < count; i++)
+            if (collection.Item(i, out var device) == 0 && device.GetId(out string id) == 0)
+                devices.Add((id, FriendlyName(device) ?? Loc.T("Device")));
+        return devices;
+    }
 
+    private static IMMDevice? Resolve(IMMDeviceEnumerator enumerator, bool microphone)
+    {
+        var settings = AppState.Current.Settings;
+        string id = microphone ? settings.MicrophoneId : settings.OutputId;
+        if (!string.IsNullOrEmpty(id))
+        {
+            // Never mute a different device when the selected headset is unplugged.
+            if (enumerator.GetDevice(id, out var selected) != 0 || selected.GetState(out int state) != 0 || state != 1)
+                return null;
+            return selected;
+        }
+        var flow = microphone ? EDataFlow.Capture : EDataFlow.Render;
+        return enumerator.GetDefaultAudioEndpoint(flow, ERole.Multimedia, out var device) == 0 ? device : null;
+    }
+
+    public static OutputDevice? Endpoint(bool microphone)
+    {
+        var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+        var device = Resolve(enumerator, microphone);
+        return device == null ? null : OpenEndpoint(device);
+    }
+
+    private static OutputDevice? OpenEndpoint(IMMDevice device)
+    {
         var output = new OutputDevice { Name = FriendlyName(device) ?? "Speakers" };
         var iid = IID_IAudioEndpointVolume;
         if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object ev) == 0) output.Endpoint = (IAudioEndpointVolume)ev;
         iid = IID_IAudioMeterInformation;
         if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object em) == 0) output.Meter = (IAudioMeterInformation)em;
 
-        if (!withApps) return (output, apps);
-        iid = IID_IAudioSessionManager2;
-        if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object sm) != 0) return (output, apps);
-        var manager = (IAudioSessionManager2)sm;
-        if (manager.GetSessionEnumerator(out IAudioSessionEnumerator sessions) != 0) return (output, apps);
-        sessions.GetCount(out int count);
+        return output.Endpoint == null ? null : output;
+    }
+
+    public static (OutputDevice? Device, List<AppVolume> Apps) Read()
+    {
+        var apps = new List<AppVolume>();
+        var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+        var selected = Resolve(enumerator, false);
+        var output = selected == null ? null : OpenEndpoint(selected);
         var byKey = new Dictionary<string, AppVolume>(StringComparer.OrdinalIgnoreCase);
+        if (enumerator.EnumAudioEndpoints(EDataFlow.Render, 1, out var ptr) == 0 && ptr != IntPtr.Zero)
+        {
+            var endpoints = (IMMDeviceCollection)Marshal.GetObjectForIUnknown(ptr);
+            Marshal.Release(ptr);
+            endpoints.GetCount(out int count);
+            for (int i = 0; i < count; ++i)
+                if (endpoints.Item(i, out var device) == 0) CollectApps(device, byKey);
+        }
+        apps.AddRange(byKey.Values.Where(a => a.Volumes.Count != 0)
+            .OrderBy(a => a.IsSystemSounds).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase));
+        return (output, apps);
+    }
+
+    private static void CollectApps(IMMDevice device, Dictionary<string, AppVolume> byKey)
+    {
+        var iid = IID_IAudioSessionManager2;
+        if (device.Activate(ref iid, CLSCTX_ALL, IntPtr.Zero, out object sm) != 0) return;
+        var manager = (IAudioSessionManager2)sm;
+        if (manager.GetSessionEnumerator(out IAudioSessionEnumerator sessions) != 0) return;
+        sessions.GetCount(out int count);
         for (int i = 0; i < count; i++)
         {
             if (sessions.GetSession(i, out IAudioSessionControl control) != 0 || control is not IAudioSessionControl2 c2) continue;
@@ -216,15 +277,10 @@ public static class CoreAudio
                     Name = system ? "System sounds" : NiceName(display, exe, (int)pid),
                 };
                 byKey[key] = app;
-                apps.Add(app);
             }
             if (control is ISimpleAudioVolume volume) app.Volumes.Add(volume);
             if (control is IAudioMeterInformation meter) app.Meters.Add(meter);
         }
-        apps.RemoveAll(a => a.Volumes.Count == 0);
-        // Apps first (alphabetical), system sounds last.
-        apps.Sort((a, b) => a.IsSystemSounds != b.IsSystemSounds ? (a.IsSystemSounds ? 1 : -1) : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
-        return (output, apps);
     }
 
     private static bool ProcessExists(int pid)

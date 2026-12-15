@@ -27,6 +27,35 @@ public sealed class ShellHost : IDisposable
     private TrayIcon? _tray;
     private QuickPanel? _panel;
     private BatteryPanel? _battery;
+    private MixerWindow? _mixer;
+    private Shortcuts? _shortcuts;
+
+    public void ToggleMixer()
+    {
+        _panel?.HidePanel();
+        (_mixer ??= new MixerWindow()).Toggle();
+    }
+
+    public static void ToggleMute(bool microphone)
+    {
+        string label = Loc.T(microphone ? "Microphone" : "Headset / output");
+        string result = Loc.T("Unavailable");
+        try
+        {
+            var device = Services.Audio.CoreAudio.Endpoint(microphone);
+            if (device != null)
+            {
+                label = device.Name;
+                bool before = device.Muted;
+                device.Muted = !before;
+                result = device.Muted == before ? Loc.T("Could not change mute") : Loc.T(before ? "Unmuted" : "Muted");
+            }
+        }
+        catch (Exception ex) { Log.Error(label, ex); }
+        Flyouts.FlyoutService.Instance.Show(microphone ? SymbolRegular.Mic24 : SymbolRegular.Speaker224, label, result, null, null);
+    }
+
+    public const string MixerEventName = "Local\\RelayManagerMixer";
     public const string BatteryEventName = "Local\\RelayManagerBattery";
     public void ToggleBattery() { _panel?.HidePanel(); (_battery ??= new BatteryPanel()).Toggle(); }
     private bool _trimmed;
@@ -35,6 +64,7 @@ public sealed class ShellHost : IDisposable
 
     public void Start()
     {
+        _shortcuts = new Shortcuts();
         _tray = new TrayIcon();
         _tray.Click += (_, _) => TogglePanel();
         // A double click opens Relay itself (the first click of it may have opened the quick panel).
@@ -49,6 +79,7 @@ public sealed class ShellHost : IDisposable
 
         Listen(ShowEventName, () => { _panel?.HidePanel(); ShowManager(null); });
         Listen(BatteryEventName, ToggleBattery);
+        Listen(MixerEventName, ToggleMixer);
         AppState.Current.SnapshotRead += (_, _) => BatteryHistory.Record(AppState.Current.Devices);
         BatteryHistory.Record(AppState.Current.Devices);
         Listen(FlyoutEventName, () => TogglePanel());
@@ -118,7 +149,7 @@ public sealed class ShellHost : IDisposable
         _panel?.HidePanel();
         var menu = new ContextMenu { MinWidth = 280 };
 
-        var devices = AppState.Current.Devices.Where(d => d.IsBatteryMonitored && d.Connected).Take(6).ToList();
+        var devices = AppState.Current.PanelBatteries().Take(8).ToList();
         foreach (var d in devices)
         {
             string id = d.Id;
@@ -156,6 +187,13 @@ public sealed class ShellHost : IDisposable
         }
 
         menu.Items.Add(Item("Quick panel", SymbolRegular.GridDots24, ShowPanel));
+        menu.Items.Add(Item("Volume mixer", SymbolRegular.Speaker224, ToggleMixer));
+        menu.Items.Add(Item("Toggle microphone mute", SymbolRegular.Mic24, () => ToggleMute(true)));
+        menu.Items.Add(Item("Toggle headset / output mute", SymbolRegular.Headset24, () => ToggleMute(false)));
+        menu.Items.Add(Item("Battery panel", SymbolRegular.Battery024, ToggleBattery));
+        menu.Items.Add(Item("Warn when…", SymbolRegular.BatteryWarning24, () => ShowManager(typeof(FlyoutsPage))));
+        menu.Items.Add(Item("Check for updates", SymbolRegular.ArrowSync24, () => _ = UpdateService.Check(true)));
+        menu.Items.Add(new Separator());
         var temp = Item("Clean temporary files", SymbolRegular.Broom24, () => _ = SystemActions.CleanTempAsync());
         temp.IsEnabled = !SystemActions.TempBusy;
         if (TempTools.LastScan is { Bytes: > 0 } scan) temp.InputGestureText = Format.Bytes(scan.Bytes);
@@ -221,6 +259,8 @@ public sealed class ShellHost : IDisposable
         _panel?.Close();
         _panel = null;
         _battery?.Close();
+        _mixer?.Close();
+        _shortcuts?.Dispose();
         _tray?.Dispose();
         _tray = null;
     }

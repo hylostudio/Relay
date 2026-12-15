@@ -40,7 +40,7 @@ int main() {
     assert(!Matches(0x4C4A, 0x4155, L"USB Composite Device"));
     assert(!Matches(0x4C4A, 0x4155, L""));
     assert(!Matches(0x4C4A, 0x4156, L"IGH-5000"));
-    assert(!Matches(0x320F, 0x5123, L"IGH-5000"));
+    assert(!Matches(0x320F, 0x5000, L"IGH-5000"));
 
     assert(ClassifyUsage(0x85, 0x65) == BatteryUsage::AbsoluteStateOfCharge);
     assert(ClassifyUsage(0x0C, 0xE9) == BatteryUsage::None);

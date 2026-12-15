@@ -33,12 +33,22 @@
             </StackPanel>
         </ui:CardExpander>
 
-        <TextBlock Text="Devices" Style="{StaticResource SectionHeader}" />
+        <TextBlock Text="Warn when…" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Surface}" Margin="0,0,0,4">
+            <StackPanel>
+                <CheckBox x:Name="Smart" Content="Smart Battery Alerts (experimental)" Click="Changed" />
+                <TextBlock Text="Set a level for each device in Devices. Warnings reset after charging or a rise of more than 10 points above the threshold." Style="{StaticResource CardDescription}" Margin="28,2,0,8" />
+                <CheckBox x:Name="Repeat" Content="Warn again at 10% and 5%" Click="Changed" />
+                <CheckBox x:Name="Charging" Content="Charging starts" Click="Changed" />
+                <CheckBox x:Name="Full" Content="A device reaches full charge" Click="Changed" />
+                <ui:Button Content="Use the default level for all devices" HorizontalAlignment="Left" Click="ResetLevels" Margin="0,10,0,0" />
+            </StackPanel>
+        </Border>
         <ui:CardControl Icon="{ui:SymbolIcon PlugConnected24}">
             <ui:CardControl.Header>
                 <StackPanel>
-                    <TextBlock Text="Connected, disconnected and charging" Style="{StaticResource CardTitle}" />
-                    <TextBlock Text="Mice, keyboards, headsets and controllers: plugged in, unplugged, charging, fully charged. A device that falls asleep is not reported as disconnected." Style="{StaticResource CardDescription}" />
+                    <TextBlock Text="Connected and disconnected" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="A sleeping device stays connected." Style="{StaticResource CardDescription}" />
                 </StackPanel>
             </ui:CardControl.Header>
             <ui:ToggleSwitch x:Name="DeviceSwitch" Checked="Changed" Unchecked="Changed" />
@@ -57,7 +67,7 @@
                 <StackPanel>
                     <TextBlock Text="Low battery" Style="{StaticResource CardTitle}" />
                     <TextBlock x:Name="LowText" Style="{StaticResource CardDescription}" />
-                    <TextBlock Text="Once per discharge, and once more at 5%. Charging resets it." Style="{StaticResource CardDescription}" />
+                    <TextBlock Text="Only fresh readings from awake devices can trigger a warning." Style="{StaticResource CardDescription}" />
                 </StackPanel>
             </ui:CardControl.Header>
             <StackPanel Orientation="Horizontal">

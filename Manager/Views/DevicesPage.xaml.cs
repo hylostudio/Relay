@@ -23,6 +23,9 @@ public partial class DevicesPage : Page
     public DevicesPage()
     {
         InitializeComponent();
+        AlertLevel.Items.Add(Loc.T("Use default"));
+        AlertLevel.Items.Add(Loc.T("Off"));
+        for (int level = 5; level <= 40; level += 5) AlertLevel.Items.Add($"{level}%");
     }
 
     // Use the available content width, not the window width (the navigation pane can change independently).
@@ -87,6 +90,9 @@ public partial class DevicesPage : Page
             4 => list.Where(d => d.Category is "Headset" or "Audio"),
             5 => list.Where(DeviceLinks.MayHaveLighting),
             6 => list.Where(d => d.IsCustom),
+            7 => list.Where(d => d.Asleep),
+            8 => list.Where(d => !d.Connected),
+            9 => list.Where(d => d.Category is "Other" or "Device"),
             _ => list,
         };
         if (q.Length > 0)
@@ -95,8 +101,8 @@ public partial class DevicesPage : Page
                                    d.HardwareKey.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                                    (d.Vid >= 0 && $"{d.Vid:X4}:{d.Pid:X4}".Contains(q, StringComparison.OrdinalIgnoreCase)));
         var items = list.ToList();
-        Summary.Text = $"{all.Count} devices · {all.Count(d => d.IsBatteryMonitored)} report battery · {all.Count(d => d.HasLighting || DeviceLinks.LightingFor(d) is Relay.Manager.Rgb.Aula.AulaKeyboard)} with built-in lighting control";
-        var again = items.FirstOrDefault(d => d.Id == keep);
+        Summary.Text = $"{items.Count} of {all.Count} devices · {all.Count(d => d.IsBatteryMonitored && d.Connected)} on battery · {all.Count(d => d.Asleep)} asleep";
+        var again = items.FirstOrDefault(d => d.Id == keep) ?? items.FirstOrDefault();
         _refreshingList = true;
         try
         {
@@ -117,6 +123,7 @@ public partial class DevicesPage : Page
 
     private void ShowDetail(DeviceEntry? d)
     {
+        bool changed = _selected?.Id != d?.Id;
         _selected = d;
         Detail.Visibility = d == null ? Visibility.Collapsed : Visibility.Visible;
         EmptyState.Visibility = d == null ? Visibility.Visible : Visibility.Collapsed;
@@ -126,6 +133,21 @@ public partial class DevicesPage : Page
         DetailName.Text = d.Name;
         DetailSubtitle.Text = d.Subtitle;
         bool battery = d.IsBatteryMonitored;
+        var settings = AppState.Current.Settings;
+        Preferences.Visibility = d.IsCustom ? Visibility.Collapsed : Visibility.Visible;
+        if (changed) AliasBox.Text = settings.DeviceNames.GetValueOrDefault(d.Id, "");
+        BatteryOptions.Visibility = HistoryButton.Visibility = AlertsButton.Visibility =
+            battery ? Visibility.Visible : Visibility.Collapsed;
+        if (battery)
+        {
+            VisibleCheck.IsChecked = !TaskbarSettings.Hidden().Contains(d.HardwareKey);
+            AlertLevel.IsEnabled = settings.SmartAlerts && settings.LowBatteryFlyouts;
+            AlertHint.Text = AlertLevel.IsEnabled ? $"Default warning at {settings.LowBatteryPercent}% • Hidden devices stay quiet."
+                : "Enable low battery warnings and Smart Battery Alerts in Flyouts to customise this device.";
+            _loadingAlert = true;
+            AlertLevel.SelectedIndex = settings.AlertLevels.TryGetValue(d.Id, out int level) ? 1 + level / 5 : 0;
+            _loadingAlert = false;
+        }
         DetailBattery.Text = battery ? d.BatteryText : "";
         DetailBatteryIcon.Visibility = battery ? Visibility.Visible : Visibility.Collapsed;
         DetailBatteryIcon.Symbol = Enum.TryParse(d.BatteryIcon, out SymbolRegular b) ? b : SymbolRegular.Battery024;
@@ -170,6 +192,8 @@ public partial class DevicesPage : Page
         var lines = new List<string>();
         if (d.IsBatteryMonitored)
         {
+            DetailLevel.Value = Math.Max(0, d.ShownPercent);
+            RuntimeText.Text = d.Asleep || !d.Connected ? d.Status : d.Charging ? Loc.T("Charging") : BatteryHistory.Runtime(d.Id);
             BatterySummary.Text = d.Percent >= 0 ? $"{d.BatteryText}{(d.Charging ? ", charging" : "")}" : d.LastKnownPercent >= 0 ? $"Last known {d.LastKnownPercent}%" : "No level right now";
             lines.Add($"Level: {(d.Percent >= 0 ? d.BatteryText : "Not reported right now")}");
             if (!string.IsNullOrWhiteSpace(d.LevelText)) lines.Add($"Level as the device reports it: {d.LevelText}");
@@ -195,17 +219,61 @@ public partial class DevicesPage : Page
         DetailBatteryInfo.Text = string.Join(Environment.NewLine, lines);
     }
 
+    private bool _loadingAlert;
+
+    private void SaveName(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } device) return;
+        var state = AppState.Current;
+        string alias = AliasBox.Text.Trim();
+        if (alias.Length == 0) state.Settings.DeviceNames.Remove(device.Id);
+        else state.Settings.DeviceNames[device.Id] = alias;
+        state.Save();
+        TaskbarSettings.WriteProfile(state.Settings, device.IsBatteryMonitored && alias.Length == 0 ? device.HardwareKey : null);
+        state.Reload();
+    }
+
+    private void AlertChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingAlert || _selected == null || AlertLevel.SelectedIndex < 0) return;
+        var levels = AppState.Current.Settings.AlertLevels;
+        if (AlertLevel.SelectedIndex == 0) levels.Remove(_selected.Id);
+        else levels[_selected.Id] = (AlertLevel.SelectedIndex - 1) * 5;
+        AppState.Current.Save();
+    }
+
+    private void VisibilityChanged(object sender, RoutedEventArgs e)
+    {
+        if (_selected != null) TaskbarSettings.SetVisible(_selected.HardwareKey, VisibleCheck.IsChecked == true);
+    }
+
+    private void OpenHistory(object sender, RoutedEventArgs e)
+    {
+        if (_selected != null) Shell.HistoryWindow.Open(_selected);
+    }
+
+    private void OpenAlerts(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(FlyoutsPage));
+
+    private void ForgetDevice(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not { } device) return;
+        if (System.Windows.MessageBox.Show($"Forget {device.Name}? This deletes its battery history, name and alert level and hides it until you restore discovery in Settings. Windows pairing stays intact.",
+            "Relay", System.Windows.MessageBoxButton.YesNo, MessageBoxImage.Warning, System.Windows.MessageBoxResult.No) != System.Windows.MessageBoxResult.Yes) return;
+        try { AppState.Current.Forget(device); }
+        catch (Exception ex) { AppState.Current.Notify("Could not forget device", ex.Message, true); }
+    }
+
     private async void ShowAudio(DeviceEntry d)
     {
         AudioCard.Visibility = Visibility.Collapsed;
-        if (d.Vid < 0 && !d.Category.Equals("Headset", StringComparison.OrdinalIgnoreCase)) return;
+        if (d.Vid <= 0 && !d.Category.Equals("Headset", StringComparison.OrdinalIgnoreCase)) return;
         var shown = d;
         List<Services.Audio.AudioEndpointInfo> endpoints;
         try { endpoints = await Task.Run(Services.Audio.CoreAudio.Endpoints); }
         catch (Exception ex) { Log.Error("Audio endpoints", ex); return; }
         if (!ReferenceEquals(_selected, shown)) return;
         // The endpoint's hardware instance id carries the USB ids; Bluetooth endpoints only match by name.
-        var mine = endpoints.Where(e => (e.Vid == d.Vid && e.Pid == d.Pid && d.Vid >= 0) ||
+        var mine = endpoints.Where(e => (e.Vid == d.Vid && e.Pid == d.Pid && d.Vid > 0) ||
                                         (!string.IsNullOrWhiteSpace(d.ProductString) && e.Adapter.Contains(d.ProductString, StringComparison.OrdinalIgnoreCase)) ||
                                         e.Adapter.Contains(d.Name, StringComparison.OrdinalIgnoreCase)).ToList();
         if (mine.Count == 0)

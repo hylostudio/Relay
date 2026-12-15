@@ -53,6 +53,9 @@
                 <ComboBoxItem Content="Headsets and audio" />
                 <ComboBoxItem Content="With lighting" />
                 <ComboBoxItem Content="Added by me" />
+                <ComboBoxItem Content="Asleep" />
+                <ComboBoxItem Content="Disconnected" />
+                <ComboBoxItem Content="Other and unrecognised" />
             </ComboBox>
             <ListBox x:Name="DeviceList" SelectionChanged="DeviceList_SelectionChanged" Background="Transparent"
                      BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MaxHeight="480" HorizontalContentAlignment="Stretch">
@@ -69,9 +72,9 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" Style="{StaticResource CardTitle}" TextWrapping="NoWrap" />
-                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Text="{Binding StatusLine}" Style="{StaticResource CardDescription}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Text="{Binding BatteryText}" VerticalAlignment="Center" Margin="8,0,4,0"
+                            <TextBlock Grid.Column="2" Text="{Binding BatteryText}" MaxWidth="88" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="8,0,4,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         </Grid>
                     </DataTemplate>
@@ -83,7 +86,7 @@
         <Grid x:Name="DetailPane" Grid.Row="1" Grid.Column="2" VerticalAlignment="Top">
             <StackPanel x:Name="EmptyState" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,48,0,48">
                 <ui:SymbolIcon Symbol="Apps24" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
-                <TextBlock Text="Select a device to see its details" Margin="0,12,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="No matching devices" Margin="0,12,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             </StackPanel>
 
             <StackPanel x:Name="Detail" Visibility="Collapsed">
@@ -111,6 +114,30 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="Preferences" Style="{StaticResource Surface}" Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Display name" Style="{StaticResource CardTitle}" />
+                        <DockPanel Margin="0,6,0,10">
+                            <ui:Button DockPanel.Dock="Right" Content="Save" Margin="8,0,0,0" Click="SaveName" />
+                            <ui:TextBox x:Name="AliasBox" MaxLength="64" PlaceholderText="Use the original name" />
+                        </DockPanel>
+                        <StackPanel x:Name="BatteryOptions">
+                            <ProgressBar Height="4" x:Name="DetailLevel" Minimum="0" Maximum="100" />
+                            <TextBlock x:Name="RuntimeText" Style="{StaticResource CardDescription}" Margin="0,6,0,8" />
+                            <WrapPanel>
+                                <CheckBox x:Name="VisibleCheck" Content="Show in widget" Margin="0,0,16,0" Click="VisibilityChanged" />
+                                <TextBlock Text="Alert" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox x:Name="AlertLevel" MinWidth="130" SelectionChanged="AlertChanged" />
+                            </WrapPanel>
+                            <TextBlock x:Name="AlertHint" Style="{StaticResource CardDescription}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <WrapPanel Margin="0,8,0,0">
+                            <ui:Button x:Name="HistoryButton" Content="Battery history" Click="OpenHistory" Margin="0,0,6,4" Appearance="Primary" />
+                            <ui:Button x:Name="AlertsButton" Content="Warn when…" Click="OpenAlerts" Margin="0,0,6,4" />
+                            <ui:Button Content="Forget device" Click="ForgetDevice" Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
                 <ui:CardAction x:Name="SettingsAction" Margin="0,8,0,0" Icon="{ui:SymbolIcon Settings24}" Click="Settings_Click">
                     <StackPanel>
                         <TextBlock Text="Settings" Style="{StaticResource CardTitle}" />

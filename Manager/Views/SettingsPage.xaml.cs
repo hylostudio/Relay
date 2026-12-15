@@ -40,7 +40,62 @@ public partial class SettingsPage : Page
         }
     }
 
-    private void AutoUpdate_Changed(object sender, RoutedEventArgs e) { if (_loading) return; AppState.Current.Settings.AutoUpdate = AutoUpdateCheck.IsChecked == true; AppState.Current.Save(); }
+    private void Page_Unloaded(object sender, RoutedEventArgs e) => UpdateService.Changed -= UpdateText;
+
+    private void UpdateText()
+    {
+        var settings = AppState.Current.Settings;
+        Interval.IsEnabled = InstallCheck.IsEnabled = settings.AutoUpdate;
+        string time = settings.LastUpdateCheck is { } last ? $"Last checked {last.ToLocalTime():g}" : Loc.T("No checks yet");
+        UpdateStatus.Text = string.IsNullOrEmpty(UpdateService.Status) ? time : UpdateService.Status + "  ·  " + time;
+    }
+
+    private void UpdateOptions(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var settings = AppState.Current.Settings;
+        bool start = !settings.AutoUpdate && AutoUpdateCheck.IsChecked == true;
+        settings.AutoUpdate = AutoUpdateCheck.IsChecked == true;
+        settings.InstallUpdates = settings.AutoUpdate && InstallCheck.IsChecked == true;
+        InstallCheck.IsChecked = settings.InstallUpdates;
+        if (int.TryParse(TagOf(Interval), out int hours)) settings.UpdateIntervalHours = hours;
+        AppState.Current.Save();
+        UpdateService.Schedule(start);
+        UpdateText();
+    }
+
+    private void HistoryChanged(object sender, RoutedEventArgs e)
+    {
+        AppState.Current.Settings.RecordHistory = RecordCheck.IsChecked == true;
+        AppState.Current.Settings.ShowCardHistory = CardHistoryCheck.IsChecked == true;
+        AppState.Current.Settings.ShowRuntime = RuntimeCheck.IsChecked == true;
+        AppState.Current.Save();
+    }
+
+    private void ClearHistory(object sender, RoutedEventArgs e)
+    {
+        if (System.Windows.MessageBox.Show("Delete all saved battery readings on this PC?", "Relay",
+            System.Windows.MessageBoxButton.YesNo, MessageBoxImage.Warning, System.Windows.MessageBoxResult.No)
+            != System.Windows.MessageBoxResult.Yes) return;
+        try { BatteryHistory.ClearAll(); AppState.Current.Reload(); }
+        catch (Exception ex) { AppState.Current.Notify("Could not clear history", ex.Message, true); }
+    }
+
+    private void RestoreDevices(object sender, RoutedEventArgs e)
+    {
+        var state = AppState.Current;
+        state.Settings.Forgotten.Clear();
+        state.Save();
+        TaskbarSettings.WriteProfile(state.Settings);
+        RestoreButton.IsEnabled = false;
+        state.Reload();
+        _ = state.RefreshNowAsync();
+    }
+
+    private void Alerts(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(FlyoutsPage));
+    private void Widget(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(TaskbarPage));
+    private void OpenPanel(object sender, RoutedEventArgs e) => AppState.Current.Navigate(typeof(PanelPage));
+
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e) => await UpdateService.Check(true);
 
     private void Language_Changed(object sender, SelectionChangedEventArgs e)
@@ -69,6 +124,14 @@ public partial class SettingsPage : Page
         var s = AppState.Current.Settings;
         _loading = true;
         AutoUpdateCheck.IsChecked = s.AutoUpdate;
+        InstallCheck.IsChecked = s.InstallUpdates;
+        Select(Interval, s.UpdateIntervalHours.ToString());
+        RecordCheck.IsChecked = s.RecordHistory;
+        RuntimeCheck.IsChecked = s.ShowRuntime;
+        CardHistoryCheck.IsChecked = s.ShowCardHistory;
+        RestoreButton.IsEnabled = s.Forgotten.Count > 0;
+        UpdateService.Changed += UpdateText;
+        UpdateText();
         LanguageCombo.Items.Clear();
         foreach (var l in Loc.Languages)
             LanguageCombo.Items.Add(new ComboBoxItem { Content = l.Code == "" ? Loc.T(l.Name) : l.Name, Tag = l.Code });

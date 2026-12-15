@@ -10,3 +10,6 @@ __pycache__/
 Manager/bin/
 Manager/obj/
 .tools/
+
+tests/**/bin/
+tests/**/obj/

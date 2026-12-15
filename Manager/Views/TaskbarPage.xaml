@@ -14,9 +14,9 @@
                     <Border x:Name="PreviewPlate" CornerRadius="6" Padding="10,6" Margin="0,0,12,0">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Headset24" FontSize="16" Margin="0,0,5,0" />
-                            <TextBlock Text="30%" VerticalAlignment="Center" Margin="0,0,14,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock x:Name="SampleHeadset" Text="30%" VerticalAlignment="Center" Margin="0,0,14,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             <ui:SymbolIcon Symbol="Cursor24" FontSize="16" Margin="0,0,5,0" />
-                            <TextBlock Text="93%" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <TextBlock x:Name="SampleMouse" Text="93%" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                             <ui:SymbolIcon Symbol="Flash24" FontSize="12" Margin="2,0,0,0" Foreground="{DynamicResource AccentFillColorDefaultBrush}" />
                         </StackPanel>
                     </Border>
@@ -38,6 +38,37 @@
                     Message="Windows Explorer restarted three times within five minutes, so the widget switched to tray icons for this session. Turning the switch below off and on again resumes it." />
 
         <TextBlock Text="Display" Style="{StaticResource SectionHeader}" />
+        <Border Style="{StaticResource Surface}" Margin="0,0,0,4">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock Text="Battery style" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+                    <ComboBox x:Name="BatteryStyle" SelectionChanged="StyleChanged" HorizontalAlignment="Right" MinWidth="190">
+                        <ComboBoxItem Content="Percentage" />
+                        <ComboBoxItem Content="Battery bar" />
+                        <ComboBoxItem Content="Ring" />
+                        <ComboBoxItem Content="Percentage and bar" />
+                        <ComboBoxItem Content="Compact percentage" />
+                        <ComboBoxItem Content="Compact bar" />
+                    </ComboBox>
+                </DockPanel>
+                <WrapPanel x:Name="Options" Margin="0,10,0,0">
+                    <CheckBox Tag="TrayGlyph" Content="Use device icons instead of numbers in tray mode" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="ShowPercent" Content="Show percent sign (%)" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="ConnectionIcons" Content="Show connection icons" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="BrandColors" Content="Use brand colours for known USB vendors" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="AnimateCharge" Content="Pulse the charging indicator" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="CompactRings" Content="Use rings when space is limited" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="AllMonitors" Content="Show on all horizontal taskbars" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="ShowDisconnected" Content="Show disconnected devices" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="DimSleeping" Content="Dim sleeping devices" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="HideEmpty" Content="Hide the strip when empty" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="SystemBattery" Content="Include Windows system battery" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="ReadGenericHid" Content="Read standard battery fields on unknown devices" Click="OptionChanged" Margin="0,3,16,3" />
+                    <CheckBox Tag="ExtendedHid" Content="Try additional HID battery fields and USB power devices (experimental)" Click="OptionChanged" Margin="0,3,16,3" />
+                </WrapPanel>
+                <TextBlock Text="Drag devices on the primary taskbar to reorder them. Disconnected devices stay in Devices for up to 24 hours while the monitor runs." Style="{StaticResource CardDescription}" Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
         <ui:CardControl Icon="{ui:SymbolIcon TextboxAlignBottom24}">
             <ui:CardControl.Header>
                 <StackPanel>

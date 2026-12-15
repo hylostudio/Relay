@@ -12,27 +12,20 @@ Battery levels, peripheral settings and PC utilities for Windows 10 and 11.
 
 Checksums and available verification results are included with each release. Unsigned installers may trigger SmartScreen.
 
-<!-- Add screenshots to docs/images, then uncomment:
-![Taskbar battery widget](docs/images/taskbar.png)
-![Battery popup](docs/images/battery-popup.png)
-![Relay main window](docs/images/main.png)
-![Battery history](docs/images/battery-history.png)
-![Hardware information](docs/images/hardware.png)
--->
+## Getting started
 
-## Features
+Open Relay.exe, choose the features you want and click the tray icon for the quick panel. Double-click to open the main window.
 
-- Taskbar battery levels, charging status, estimated runtime and battery history.
-- Supported keyboard and mouse settings, lighting and macros.
-- Hardware information, process memory usage and system cleanup.
-- Lock-key and device notifications, taskbar widgets and media controls.
-- Optional automatic update checks.
+| Where | What you can change |
+| --- | --- |
+| Home | Check low batteries, open a history chart, control audio and see PC usage |
+| Devices | Rename or forget a device, edit its warning level and open supported keyboard or mouse controls |
+| Quick panel | Choose tiles, columns, microphone and output. Assign global shortcuts including mute and mixer |
+| Taskbar | Choose a battery style, mirror the strip across monitors and adjust sleeping or disconnected devices |
+| Flyouts | Set the default warning level, follow-up alerts, full-charge alerts and notification position |
+| Settings | Pause recording, clear local readings, restore forgotten devices and set an update schedule |
 
-## Usage
-
-Install Relay or extract the portable ZIP and open `Relay.exe`. Closing the main window keeps monitoring active in the tray. Click the battery widget for device status and click a device to see its history. Estimates require sufficient readings or a configured runtime; not every device reports battery data.
-
-See [supported devices](docs/devices.md). Close other peripheral utilities if device access fails. Report problems or request device support in [Issues](https://github.com/hylostudio/Relay/issues).
+See [supported devices](docs/devices.md) and Report problems or request device support in [Issues](https://github.com/hylostudio/Relay/issues).
 
 ## Build
 
@@ -42,7 +35,7 @@ Requires Python 3.10+, Visual Studio C++ Build Tools, a Windows SDK, .NET 10 SDK
 python build.py
 ```
 
-Output is in `dist/`. Use `--fast` for faster publishing or `--no-installer` for portable builds. The portable package includes `Install.bat` and `Uninstall.bat` for optional per-user installation.
+Output is in `dist/`. Use `--fast` for faster publishing or `--no-installer` for portable builds.
 
 ## Documentation
 

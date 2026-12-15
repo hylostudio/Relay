@@ -46,7 +46,18 @@ IRawGameControllerStatics* Statics() {
 
 // Vendors whose controllers report a real battery through Windows.Gaming.Input:
 // Microsoft, and GameSir in Xbox (GIP) mode (e.g. G7 Pro on its receiver, 3537:105E).
-bool WgiVendor(UINT16 vid) { return vid == 0x045E || vid == 0x3537; }
+const wchar_t* ControllerBrand(UINT16 vid) {
+    switch (vid) {
+        case 0x045E: return L"Xbox";
+        case 0x3537: return L"GameSir";
+        case 0x2DC8: return L"8BitDo";
+        case 0x0F0D: return L"HORI";
+        case 0x0E6F: return L"PDP";
+        case 0x24C6:
+        case 0x20D6: return L"PowerA";
+        default: return nullptr;
+    }
+}
 
 // Adds Xbox controllers with a real percentage. Returns how many were added; `thirdParty` counts
 // the non-Microsoft ones among them.
@@ -67,20 +78,26 @@ int PollWgi(PollContext& ctx, int& thirdParty) {
         raw->get_HardwareProductId(&pid);
         IGameControllerBatteryInfo* info = nullptr;
         IBatteryReport* report = nullptr;
-        if (WgiVendor(vid) && SUCCEEDED(raw->QueryInterface(__uuidof(IGameControllerBatteryInfo), (void**)&info)) && info &&
+        const auto* brand = ControllerBrand(vid);
+        bool additional = vid != 0x045E && vid != 0x3537;
+        if (brand && !(additional && ctx.IsClaimed(vid, pid)) && SUCCEEDED(raw->QueryInterface(__uuidof(IGameControllerBatteryInfo), (void**)&info)) && info &&
             SUCCEEDED(info->TryGetBatteryReport(&report)) && report) {
+#ifdef __MINGW32__
+            __FIReference_1_INT32 *rem = nullptr, *full = nullptr;
+#else
             __FIReference_1_int *rem = nullptr, *full = nullptr;
+#endif
             report->get_RemainingCapacityInMilliwattHours(&rem);
             report->get_FullChargeCapacityInMilliwattHours(&full);
             INT32 r = 0, f = 0;
-            if (rem) rem->get_Value(&r);
-            if (full) full->get_Value(&f);
+            bool valid = rem && full && SUCCEEDED(rem->get_Value(&r)) && SUCCEEDED(full->get_Value(&f));
             ABI::Windows::System::Power::BatteryStatus st = ABI::Windows::System::Power::BatteryStatus_NotPresent;
             report->get_Status(&st);
-            if (f > 0 && st != ABI::Windows::System::Power::BatteryStatus_NotPresent) {
+            if (valid && r >= 0 && f > 0 && st != ABI::Windows::System::Power::BatteryStatus_NotPresent) {
                 DeviceStatus s;
                 s.key = L"xbox:" + Hex4(pid) + L":" + std::to_wstring(i);
-                s.name = L"Xbox controller";
+                if (additional) s.key = L"wgi:" + Hex4(vid) + L":" + Hex4(pid) + L":" + std::to_wstring(i);
+                s.name = std::wstring(brand) + L" controller";
                 IRawGameController2* raw2 = nullptr;
                 if (SUCCEEDED(raw->QueryInterface(__uuidof(IRawGameController2), (void**)&raw2)) && raw2) {
                     HSTRING dn = nullptr;
@@ -94,9 +111,12 @@ int PollWgi(PollContext& ctx, int& thirdParty) {
                 }
                 // GIP reports a generic "Xbox One Game Controller" for third-party pads.
                 if (vid == 0x3537) s.name = L"GameSir controller";
+                if (additional && (s.name.empty() || s.name.find(L"Xbox") != std::wstring::npos))
+                    s.name = std::wstring(brand) + L" controller";
                 s.kind = DeviceKind::Gamepad;
-                s.via = L"Xbox Wireless / Bluetooth";
-                s.percent = Clamp100(r * 100 / f);
+                s.source = L"Windows.Gaming.Input";
+                s.via = additional ? L"Windows controller" : L"Xbox Wireless / Bluetooth";
+                s.percent = r >= f ? 100 : int(100LL * r / f);
                 s.charging = st == ABI::Windows::System::Power::BatteryStatus_Charging;
                 ctx.Add(s, vid, pid);
                 added++;

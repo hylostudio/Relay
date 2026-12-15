@@ -43,6 +43,13 @@ public partial class QuickPanel : FluentWindow
         }
         Swatches.ItemsSource = SwatchColors.Select(h => (Brush)new BrushConverter().ConvertFromString(h)!).ToList();
         _timeline.Tick += (_, _) => UpdateTimeline();
+        var audioTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        audioTimer.Tick += (_, _) => RefreshAudio();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible && (PanelLayout.Show("MicTile") || PanelLayout.Show("OutputTile"))) audioTimer.Start();
+            else audioTimer.Stop();
+        };
         SourceInitialized += (_, _) =>
         {
             var theme = ThemeService.Resolve(AppState.Current.Settings.Theme);
@@ -69,10 +76,12 @@ public partial class QuickPanel : FluentWindow
         else ClearValue(BackgroundProperty);
         _anchor = anchor;
         Subscribe(true);
+        ApplyLayout();
         RefreshAll();
         Opacity = 1;
         Root.Opacity = 0;
         if (!IsVisible) Show();
+        UpdateMedia();
         Place();
         Activate();
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -126,6 +135,46 @@ public partial class QuickPanel : FluentWindow
 
     // ---- content ---------------------------------------------------------------------------
 
+    private void ApplyLayout()
+    {
+        Tiles.Columns = AppState.Current.Settings.PanelColumns;
+        Width = Tiles.Columns switch { 2 => 344, 4 => 484, _ => 408 };
+        DevicesSection.Visibility = PanelLayout.Show("Devices") ? Visibility.Visible : Visibility.Collapsed;
+        StorageTitle.Visibility = StorageCard.Visibility = PanelLayout.Show("Storage") ? Visibility.Visible : Visibility.Collapsed;
+        foreach (FrameworkElement tile in Tiles.Children)
+            tile.Visibility = PanelLayout.Show(tile.Name) ? Visibility.Visible : Visibility.Collapsed;
+        RefreshAudio();
+    }
+
+    private void RefreshAudio()
+    {
+        void Read(bool capture, System.Windows.Controls.TextBlock value, UIElement tile)
+        {
+            if (tile.Visibility != Visibility.Visible) return;
+            try
+            {
+                var channel = Services.Audio.CoreAudio.Endpoint(capture);
+                tile.IsEnabled = channel != null;
+                value.Text = channel == null ? Loc.T("Unavailable") : channel.Muted ? Loc.T("Muted") : $"{channel.Volume:P0}";
+                value.ToolTip = channel?.Name;
+            }
+            catch (Exception ex) { tile.IsEnabled = false; value.Text = Loc.T("Unavailable"); Log.Error("Audio status", ex); }
+        }
+        Read(true, MicValue, MicTile);
+        Read(false, OutputValue, OutputTile);
+    }
+
+    private void Mixer_Click(object sender, RoutedEventArgs e) => ShellHost.Instance.ToggleMixer();
+    private void Mic_Click(object sender, RoutedEventArgs e) { ShellHost.ToggleMute(true); RefreshAudio(); }
+    private void Output_Click(object sender, RoutedEventArgs e) { ShellHost.ToggleMute(false); RefreshAudio(); }
+
+    private void DeviceHistory(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: DeviceEntry device }) return;
+        HidePanel();
+        HistoryWindow.Open(device);
+    }
+
     private void RefreshAll()
     {
         UpdateDevices();
@@ -143,7 +192,7 @@ public partial class QuickPanel : FluentWindow
                 await StorageMonitor.Instance.CheckAsync(notify: false);
                 if (IsVisible) UpdateDrives(StorageMonitor.Instance.Drives);
             }
-            if (!SystemActions.TempBusy && (TempTools.LastScan == null || DateTime.Now - TempTools.LastScan.At > TimeSpan.FromMinutes(5)))
+            if (PanelLayout.Show("TempTile") && !SystemActions.TempBusy && (TempTools.LastScan == null || DateTime.Now - TempTools.LastScan.At > TimeSpan.FromMinutes(5)))
             {
                 TempValue.Text = "Checking…";
                 await TempTools.ScanAsync(AppState.Current.Settings);
@@ -158,7 +207,7 @@ public partial class QuickPanel : FluentWindow
 
     private void UpdateDevices()
     {
-        var list = AppState.Current.Devices.Where(d => d.IsBatteryMonitored && d.Connected).ToList();
+        var list = AppState.Current.PanelBatteries().ToList();
         DeviceList.ItemsSource = list;
         NoDevices.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -186,7 +235,7 @@ public partial class QuickPanel : FluentWindow
 
         var lights = RgbService.Instance.Devices;
         LightingValue.Text = lights.Count == 0 ? "None found" : lights.Count == 1 ? lights[0].Name : $"{lights.Count} devices";
-        ColorRow.Visibility = lights.Any(LightingActions.CanWrite) ? Visibility.Visible : Visibility.Collapsed;
+        ColorRow.Visibility = PanelLayout.Show("ColorRow") && lights.Any(LightingActions.CanWrite) ? Visibility.Visible : Visibility.Collapsed;
 
         int macros = s.Macros.Count(m => m.Enabled);
         MacroTile.IsChecked = s.MacrosEnabled && macros > 0;
@@ -213,7 +262,7 @@ public partial class QuickPanel : FluentWindow
 
     private void UpdateMedia()
     {
-        var m = MediaService.Instance.Current;
+        var m = PanelLayout.Show("MediaCard") ? MediaService.Instance.Current : null;
         MediaCard.Visibility = m == null ? Visibility.Collapsed : Visibility.Visible;
         if (m == null) { _timeline.Stop(); return; }
         MediaTitle.Text = m.Title;
@@ -261,7 +310,7 @@ public partial class QuickPanel : FluentWindow
         _ = RgbService.Instance.RefreshAsync(AppState.Current.Settings.Lighting);
     }
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => OpenPage(typeof(SettingsPage));
+    private void Settings_Click(object sender, RoutedEventArgs e) => OpenPage(typeof(PanelPage));
     private void Open_Click(object sender, RoutedEventArgs e) => OpenPage(null);
     private void Lighting_Click(object sender, RoutedEventArgs e) => OpenPage(DeviceSettingsPage.PrepareLighting());
     private void Mouse_Click(object sender, RoutedEventArgs e) => OpenPage(DeviceSettingsPage.PrepareMouse());

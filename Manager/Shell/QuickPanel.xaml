@@ -82,13 +82,14 @@
             </Border>
 
             <!-- Devices -->
+            <StackPanel x:Name="DevicesSection">
             <TextBlock Text="Devices" Style="{StaticResource PanelHeader}" />
             <Border Style="{StaticResource PanelCard}" Padding="4">
                 <StackPanel>
                     <ItemsControl x:Name="DeviceList">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="8,7">
+                                <Grid Margin="8,7" Cursor="Hand" Background="Transparent" ToolTip="Battery history" MouseLeftButtonUp="DeviceHistory">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -117,8 +118,31 @@
                 </StackPanel>
             </Border>
 
+            </StackPanel>
+
             <!-- Quick tiles -->
-            <UniformGrid Columns="3" Margin="-4,10,-4,0">
+            <UniformGrid x:Name="Tiles" Columns="3" Margin="-4,10,-4,0">
+                <Button x:Name="MixerTile" Style="{StaticResource QuickTile}" Click="Mixer_Click">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="Speaker224" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Volume mixer" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="MixerValue" Text="App volumes" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="MicTile" Style="{StaticResource QuickTile}" Click="Mic_Click">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="Mic24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Microphone" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="MicValue" Text="" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="OutputTile" Style="{StaticResource QuickTile}" Click="Output_Click">
+                    <StackPanel>
+                        <ui:SymbolIcon Symbol="Headset24" FontSize="18" HorizontalAlignment="Left" />
+                        <TextBlock Text="Output" Style="{StaticResource TileLabel}" />
+                        <TextBlock x:Name="OutputValue" Text="" Style="{StaticResource TileValue}" />
+                    </StackPanel>
+                </Button>
                 <Button x:Name="MemoryTile" Style="{StaticResource QuickTile}" Click="Memory_Click" ToolTip="Trim the memory apps are not using right now">
                     <StackPanel>
                         <ui:SymbolIcon Symbol="DeveloperBoard24" FontSize="18" HorizontalAlignment="Left" />
@@ -201,8 +225,8 @@
             </Border>
 
             <!-- Storage -->
-            <TextBlock Text="Storage" Style="{StaticResource PanelHeader}" />
-            <Border Style="{StaticResource PanelCard}" Padding="12,8">
+            <TextBlock x:Name="StorageTitle" Text="Storage" Style="{StaticResource PanelHeader}" />
+            <Border x:Name="StorageCard" Style="{StaticResource PanelCard}" Padding="12,8">
                 <ItemsControl x:Name="DriveList">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
