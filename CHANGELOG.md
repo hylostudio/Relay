@@ -1,3 +1,7 @@
+# Relay 1.5.1
+
+- **Battery history** — Fixed a window initialization error when opening history from Battery hub or Devices. The window now supports the global material setting and has a Fluent title bar.
+
 # Relay 1.5.0
 
 - **Taskbar** — App volumes stays visible when battery levels are off. Its speaker icon follows volume and mute changes, with a separate hover highlight.
