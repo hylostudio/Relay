@@ -34,6 +34,16 @@ inline Action HitTest(const std::vector<AudioHit>& hits, int x) {
     return BatteryPanel;
 }
 
+enum class Slot { Right, Left, None };
+
+// Which end of the taskbar has room for `width` pixels beside the app buttons.
+// An empty tasks range means unknown (Windows 10, or not read yet): stay by the tray.
+inline Slot PickSlot(int width, int leftStart, int rightEdge, int tasksLeft, int tasksRight) {
+    if (tasksRight <= tasksLeft || tasksRight <= rightEdge - width) return Slot::Right;
+    if (leftStart + width <= tasksLeft) return Slot::Left;
+    return Slot::None;
+}
+
 inline bool CoversMonitor(int left, int top, int right, int bottom,
                           int screenLeft, int screenTop, int screenRight, int screenBottom) {
     return left <= screenLeft && top <= screenTop && right >= screenRight && bottom >= screenBottom;

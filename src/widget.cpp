@@ -108,7 +108,8 @@ struct UiaShared {
     HANDLE stop = nullptr;
     HWND taskbar = nullptr;
     SRWLOCK lock = SRWLOCK_INIT;
-    RECT rect{};
+    RECT rect{};   // Widgets button
+    RECT tasks{};  // Start, Search and app buttons together (Windows 11)
     volatile LONG refs = 2;  // the widget and the thread
 };
 UiaShared* g_uia = nullptr;
@@ -128,9 +129,17 @@ DWORD WINAPI UiaThread(LPVOID param) {
                                        (void**)&uia)) && uia) {
             IUIAutomationElement* button = nullptr;
             ULONGLONG nextSearch = 0;
+            IUIAutomationElement* frame = nullptr;  // holds the task buttons, not the tray
+            IUIAutomationCondition* isButton = nullptr;
+            ULONGLONG nextFrame = 0;
+            VARIANT type;
+            VariantInit(&type);
+            type.vt = VT_I4;
+            type.lVal = UIA_ButtonControlTypeId;
+            uia->CreatePropertyCondition(UIA_ControlTypePropertyId, type, &isButton);
             DWORD wait = 1500;  // first look shortly after creation, then every few seconds
             while (WaitForSingleObject(s->stop, wait) == WAIT_TIMEOUT) {
-                wait = 4000;
+                wait = 1000;  // app buttons come and go often
                 RECT r{};
                 if (!IsWindow(s->taskbar)) break;
                 if (!button && GetTickCount64() >= nextSearch) {
@@ -154,11 +163,49 @@ DWORD WINAPI UiaThread(LPVOID param) {
                     button = nullptr;
                     r = {};
                 }
+                if (!frame && GetTickCount64() >= nextFrame) {
+                    IUIAutomationElement* root = nullptr;
+                    IUIAutomationCondition* cond = nullptr;
+                    VARIANT id;
+                    VariantInit(&id);
+                    id.vt = VT_BSTR;
+                    id.bstrVal = SysAllocString(L"TaskbarFrame");
+                    if (SUCCEEDED(uia->ElementFromHandle(s->taskbar, &root)) && root &&
+                        SUCCEEDED(uia->CreatePropertyCondition(UIA_AutomationIdPropertyId, id, &cond)) && cond)
+                        root->FindFirst(TreeScope_Descendants, cond, &frame);
+                    VariantClear(&id);
+                    if (cond) cond->Release();
+                    if (root) root->Release();
+                    if (!frame) nextFrame = GetTickCount64() + 30000;
+                }
+                RECT tasks{};
+                if (frame && isButton) {
+                    IUIAutomationElementArray* all = nullptr;
+                    if (SUCCEEDED(frame->FindAll(TreeScope_Descendants, isButton, &all)) && all) {
+                        int count = 0;
+                        all->get_Length(&count);
+                        for (int i = 0; i < count; i++) {
+                            IUIAutomationElement* item = nullptr;
+                            if (FAILED(all->GetElement(i, &item)) || !item) continue;
+                            RECT b{};
+                            if (SUCCEEDED(item->get_CurrentBoundingRectangle(&b)) && !IsRectEmpty(&b) && !EqualRect(&b, &r))
+                                UnionRect(&tasks, &tasks, &b);
+                            item->Release();
+                        }
+                        all->Release();
+                    } else {
+                        frame->Release();  // stale: look it up again
+                        frame = nullptr;
+                    }
+                }
                 AcquireSRWLockExclusive(&s->lock);
                 s->rect = r;
+                s->tasks = tasks;
                 ReleaseSRWLockExclusive(&s->lock);
             }
             if (button) button->Release();
+            if (frame) frame->Release();
+            if (isButton) isButton->Release();
             uia->Release();
         }
         CoUninitialize();
@@ -193,6 +240,15 @@ RECT WidgetsButtonRect() {
     if (!g_uia) return r;
     AcquireSRWLockShared(&g_uia->lock);
     r = g_uia->rect;
+    ReleaseSRWLockShared(&g_uia->lock);
+    return r;
+}
+
+RECT TaskButtonsRect() {
+    RECT r{};
+    if (!g_uia) return r;
+    AcquireSRWLockShared(&g_uia->lock);
+    r = g_uia->tasks;
     ReleaseSRWLockShared(&g_uia->lock);
     return r;
 }
@@ -747,9 +803,30 @@ void Sync(bool forceRaise) {
     // Optional user override in DPI-independent pixels (e.g. for custom padding).
     x += rtl ? Px(taskbarOffset) : -Px(taskbarOffset);
 
-    int gap = PlaceMixer(g_wnd, g_taskbar, rtl ? x : x + g_size.cx, bar.top, barH, Dpi(), rtl);
+    // Windows 11 can't be asked to make room, so never draw over the app buttons:
+    // use the other end of the taskbar, or hide until there is space again.
+    widget::Slot slot = widget::Slot::Right;
+    int leftStart = bar.left + Px(8);
+    int mixerWidth = style.mixer ? Px(41) : 0;  // button plus spacing, as PlaceMixer returns
+    int stripWidth = StripVisible() ? int(g_size.cx) : 0;
+    if (!rtl) {
+        if (wb.right > wb.left && wb.right < (bar.left + bar.right) / 2) leftStart = wb.right + Px(4);
+        RECT tasks = TaskButtonsRect();
+        int need = stripWidth + mixerWidth + Px(2) + Px(taskbarOffset);
+        slot = widget::PickSlot(need, leftStart, edge, tasks.left, tasks.right);
+    }
+    if (slot == widget::Slot::None) {
+        HidePair(g_wnd);
+        g_lastRect = {};
+        return;
+    }
+    bool onLeft = slot == widget::Slot::Left;
+    if (onLeft) x = leftStart;
+
+    int mixerEdge = onLeft ? x + stripWidth + mixerWidth : rtl ? x : x + g_size.cx;
+    int gap = PlaceMixer(g_wnd, g_taskbar, mixerEdge, bar.top, barH, Dpi(), rtl);
     if (!StripVisible()) { ShowWindow(g_wnd, SW_HIDE); return; }
-    x += rtl ? gap : -gap;
+    if (!onLeft) x += rtl ? gap : -gap;
 
     // Windows 10: Explorer re-expands the task buttons on its own layout passes; narrow them again.
     // SWP_ASYNCWINDOWPOS posts the request instead of waiting for Explorer to process it.

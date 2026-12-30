@@ -149,6 +149,14 @@ public partial class TaskbarMediaWindow : Window
             int left = tb.Left + gap;
             if (_widgetsButton is { IsEmpty: false } wb && wb.Width > 0 && wb.Right < (tb.Left + tb.Right) / 2.0 && wb.Right > tb.Left)
                 left = (int)Math.Ceiling(wb.Right) + gap;
+            // The battery widget moves to this end when the app icons fill the right side.
+            foreach (var title in new[] { "Relay taskbar status", "App volumes" })
+            {
+                IntPtr strip = Native.FindWindow("RelayWidget", title);
+                if (strip != IntPtr.Zero && Native.IsWindowVisible(strip) && Native.GetWindowRect(strip, out var r) &&
+                    r.Top < tb.Bottom && r.Bottom > tb.Top && r.Right < (tb.Left + tb.Right) / 2)
+                    left = Math.Max(left, r.Right + gap);
+            }
             x = left;
             bool moved = tb.Left != _lastTaskbar.Left || tb.Right != _lastTaskbar.Right || tb.Top != _lastTaskbar.Top;
             if (!_probing && (moved || DateTime.UtcNow - _widgetsProbeAt > TimeSpan.FromSeconds(60))) ProbeWidgetsButton(taskbar);
