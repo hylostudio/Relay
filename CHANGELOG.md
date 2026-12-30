@@ -1,3 +1,7 @@
+# Relay 1.5.2
+
+- **Taskbar** — The battery strip no longer covers app icons on Windows 11. When they fill the right side, it moves to the left end, or hides if neither end has room.
+
 # Relay 1.5.1
 
 - **Battery history** — Fixed a window initialization error when opening history from Battery hub or Devices. The window now supports the global material setting and has a Fluent title bar.
